@@ -139,6 +139,7 @@ fn observation(observation: Observation) -> String {
 fn looked_inside(inside: Inside) -> String {
     match inside {
         Inside::NoWindow => "the window could not be read".to_owned(),
+        Inside::NotEngine => "not tried: no browser engine's window".to_owned(),
         Inside::NoCondition => "the focus condition could not be made".to_owned(),
         Inside::NoRoot => "no element for the window in front".to_owned(),
         Inside::SearchFailed(n) => format!("search {n} failed"),
@@ -426,6 +427,7 @@ mod tests {
         );
         for (inside, said) in [
             (Inside::NoWindow, "the window could not be read"),
+            (Inside::NotEngine, "not tried: no browser engine's window"),
             (Inside::NoCondition, "the focus condition could not be made"),
             (Inside::NoRoot, "no element for the window in front"),
             (Inside::SearchFailed(2), "search 2 failed"),

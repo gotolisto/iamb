@@ -100,6 +100,9 @@ pub(crate) struct Probed {
 pub(crate) enum Inside {
     /// The focused element's window handle could not be read.
     NoWindow,
+    /// Neither the element's window nor the control with the keyboard focus is a browser
+    /// engine's: nothing was looked inside.
+    NotEngine,
     /// The condition "`HasKeyboardFocus` is true" could not be made.
     NoCondition,
     /// The window in front could not be found, or UI Automation gave no element for it.

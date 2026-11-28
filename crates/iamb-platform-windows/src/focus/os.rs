@@ -142,7 +142,7 @@ pub(super) fn real_class(window: HWND) -> String {
 }
 
 /// The control with the keyboard focus in the thread of `window`, if the system names one.
-fn focused_control(window: HWND) -> Option<HWND> {
+pub(super) fn focused_control(window: HWND) -> Option<HWND> {
     let (thread, _) = owner(window)?;
     let mut info = GUITHREADINFO {
         cbSize: u32::try_from(size_of::<GUITHREADINFO>()).unwrap_or(0),

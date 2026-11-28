@@ -106,13 +106,13 @@ use windows_sys::Win32::UI::Accessibility::{
     UIA_FrameworkIdPropertyId, UIA_HasKeyboardFocusPropertyId, UIA_IsPasswordPropertyId,
     UIA_NativeWindowHandlePropertyId, UIA_ProcessIdPropertyId,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetForegroundWindow};
 use windows_sys::core::BSTR;
 use windows_sys::core::GUID;
 
 use super::classify::{ControlKind, Detail, Framework, Observation, control_kind, look_inside};
 use super::inspect::{Inside, LATE_CALL_LIMIT, Probe, ProbeSource, Probed};
-use super::os::real_class;
+use super::os::{focused_control, real_class};
 
 /// The class of the automation object that lets the client set its waits
 /// (`CLSID_CUIAutomation8`), and the one before it (`CLSID_CUIAutomation`), tried in this order
@@ -774,10 +774,21 @@ impl Session {
             return (None, None);
         };
         let window = window as HWND;
-        // The class tells a browser engine's window (`classify::control_kind`); the style
-        // only matters for the system's edit controls.
-        if !look_inside(control_kind(&real_class(window), 0), observation) {
+        // A browser engine's window is told by its class (`classify::control_kind`; the style
+        // only matters for the system's edit controls). Either the element's own window is one,
+        // or the control with the keyboard focus in the window in front is, as `secure` reads
+        // it (step 3): in WhatsApp for Windows the system names the engine's window
+        // `Chrome_WidgetWin_0` as focused while UI Automation's element is the window of
+        // another class, and `secure` judges by the control.
+        let engine = |window: HWND| control_kind(&real_class(window), 0) == ControlKind::WebEngine;
+        // SAFETY: reads what the system keeps; no window is sent a message.
+        let front = unsafe { GetForegroundWindow() };
+        let focused_engine = !front.is_null() && focused_control(front).is_some_and(engine);
+        if !look_inside(ControlKind::WebEngine, observation) {
             return (None, None);
+        }
+        if !(engine(window) || focused_engine) {
+            return stop(Inside::NotEngine);
         }
         let Some(focus) = self.focus.as_ref() else {
             return stop(Inside::NoCondition);
