@@ -1,5 +1,5 @@
-//! UI Automation, as far as the secure-field question needs it: three interfaces, seven
-//! methods and `Release`.
+//! UI Automation, as far as the secure-field question needs it: five interfaces, eleven
+//! methods, `QueryInterface` and `Release`.
 //!
 //! The bindings crate declares functions and constants but no COM interfaces, so the method
 //! tables are declared here. A COM interface pointer points to a pointer to a table of function
@@ -9,11 +9,17 @@
 //!
 //! | Interface | Slot | Method |
 //! | --- | --- | --- |
-//! | all three | 2 | `Release` |
-//! | `IUIAutomation` | 10 | `ElementFromHandleBuildCache` (the Windows tests only) |
+//! | all five | 2 | `Release` |
+//! | `IUIAutomation` | 0 | `QueryInterface` (for `IUIAutomation2`) |
+//! | `IUIAutomation` | 10 | `ElementFromHandleBuildCache` |
 //! | `IUIAutomation` | 12 | `GetFocusedElementBuildCache` |
 //! | `IUIAutomation` | 20 | `CreateCacheRequest` |
+//! | `IUIAutomation` | 23 | `CreatePropertyCondition` |
+//! | `IUIAutomation2` | 61 | `put_ConnectionTimeout` |
+//! | `IUIAutomation2` | 63 | `put_TransactionTimeout` |
 //! | `IUIAutomationCacheRequest` | 3 | `AddProperty` |
+//! | `IUIAutomationCondition` | 2 | `Release` (its only call) |
+//! | `IUIAutomationElement` | 7 | `FindFirstBuildCache` |
 //! | `IUIAutomationElement` | 52 | `get_CachedProcessId` |
 //! | `IUIAutomationElement` | 53 | `get_CachedControlType` |
 //! | `IUIAutomationElement` | 58 | `get_CachedHasKeyboardFocus` |
@@ -22,8 +28,11 @@
 //! | `IUIAutomationElement` | 72 | `get_CachedFrameworkId` |
 //!
 //! The slot numbers were counted from the SDK's interface definitions as the `windows` crate
-//! 0.62 generates them (`IUIAutomation_Vtbl`, `IUIAutomationCacheRequest_Vtbl`,
-//! `IUIAutomationElement_Vtbl` in `Win32/UI/Accessibility`), `IUnknown`'s three first; the same
+//! 0.62 generates them (`IUIAutomation_Vtbl`, `IUIAutomation2_Vtbl`,
+//! `IUIAutomationCacheRequest_Vtbl`, `IUIAutomationElement_Vtbl` in `Win32/UI/Accessibility`),
+//! `IUnknown`'s three first, and the new ones (`CreatePropertyCondition` 23,
+//! `FindFirstBuildCache` 7, `IUIAutomation2`'s two setters 61 and 63) were checked with
+//! `offset_of!` against that crate's tables; the same
 //! count gives the `Current` getters this module used before (`get_CurrentProcessId` 20,
 //! `get_CurrentControlType` 21, `get_CurrentIsPassword` 35) and `GetFocusedElement` 8, which
 //! the Windows tests had confirmed against real controls.
@@ -39,6 +48,34 @@
 //! over each call takes long once, not four times (the real-machine data of the late-answer work: an answer that took
 //! four round trips arrived older than its freshness bound, every time).
 //!
+//! # Looking inside
+//!
+//! The one exception to one call: a browser engine hosted inside another toolkit's window (the
+//! system's web view in a `WinUI` application, `WhatsApp` for Windows in the real-machine data) can
+//! leave UI Automation's focus on the engine's own window, a pane that says it does not have
+//! the focus, while an element of the page has it. That answer can never be believed
+//! (`classify`), so the engine's window would stay unknown for good. When the focused element
+//! is such a window ([`look_inside`]), the element that has the keyboard focus is looked for
+//! among the descendants of the window in front (`FindFirstBuildCache` with the condition
+//! "`HasKeyboardFocus` is true", the same cache request), and what that element says is the
+//! answer instead. A container found that way that is itself only a shell ([`look_further`],
+//! the toolkit's element that hosts the page) is searched in turn, at most
+//! [`MAX_LOOKS_INSIDE`] times. Nothing found, or only shells, leaves the first answer, which
+//! stays not believed. The element found is judged by the same rules as any other: a password
+//! field is `Secure`, a shell is not believed, a custom element only at a second look.
+//!
+//! # A hung application costs a second, not twenty
+//!
+//! UI Automation waits for an application that does not answer: by default 2 s to connect and
+//! 20 s for each call. `inspect` gives such a call up after its limit, but its thread stays
+//! blocked until the call returns, and only four threads may exist: a few hung calls (an overlay
+//! that stopped answering, a taskbar busy for 3 s in the real-machine data) would leave every
+//! later question unanswered. So the automation object is created as `CUIAutomation8`, whose
+//! `IUIAutomation2` lets the client set both waits, and both are set to
+//! [`LATE_CALL_LIMIT`](super::inspect::LATE_CALL_LIMIT): an answer that took longer than that
+//! is never used anyway (`inspect`, "A late answer"). Where the class or the interface is
+//! missing, the object of `CUIAutomation` is used with the system's waits.
+//!
 //! # Privacy
 //!
 //! Nothing here can read what a field holds. The methods that would (`get_CurrentName`, the
@@ -52,25 +89,47 @@ use std::mem::offset_of;
 use std::ptr::{self, NonNull};
 use std::time::Instant;
 
-use windows_sys::Win32::Foundation::{SysFreeString, SysStringLen};
+use windows_sys::Win32::Foundation::{HWND, SysFreeString, SysStringLen, VARIANT_TRUE};
 use windows_sys::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
 };
-use windows_sys::Win32::UI::Accessibility::{
-    CUIAutomation, UIA_ControlTypePropertyId, UIA_FrameworkIdPropertyId,
-    UIA_HasKeyboardFocusPropertyId, UIA_IsPasswordPropertyId, UIA_NativeWindowHandlePropertyId,
-    UIA_ProcessIdPropertyId,
+use windows_sys::Win32::System::Variant::{
+    VARIANT, VARIANT_0, VARIANT_0_0, VARIANT_0_0_0, VT_BOOL,
 };
+use windows_sys::Win32::UI::Accessibility::{
+    CUIAutomation, CUIAutomation8, TreeScope_Descendants, UIA_ControlTypePropertyId,
+    UIA_FrameworkIdPropertyId, UIA_HasKeyboardFocusPropertyId, UIA_IsPasswordPropertyId,
+    UIA_NativeWindowHandlePropertyId, UIA_ProcessIdPropertyId,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor};
 use windows_sys::core::BSTR;
 use windows_sys::core::GUID;
 
-use super::classify::{Detail, Framework, Observation};
-use super::inspect::{Probe, ProbeSource, Probed};
+use super::classify::{Detail, Framework, Observation, control_kind, look_further, look_inside};
+use super::inspect::{LATE_CALL_LIMIT, Probe, ProbeSource, Probed};
+use super::os::real_class;
 
-/// The class of the automation object (`CLSID_CUIAutomation`).
-static CLASS_AUTOMATION: GUID = CUIAutomation;
+/// The class of the automation object that lets the client set its waits
+/// (`CLSID_CUIAutomation8`), and the one before it (`CLSID_CUIAutomation`), tried in this order
+/// (module docs, "A hung application costs a second").
+static CLASSES_AUTOMATION: [GUID; 2] = [CUIAutomation8, CUIAutomation];
 /// `IID_IUIAutomation`.
 static IID_AUTOMATION: GUID = GUID::from_u128(0x30cbe57d_d9d0_452a_ab13_7ac5ac4825ee);
+/// `IID_IUIAutomation2`.
+static IID_AUTOMATION2: GUID = GUID::from_u128(0x34723aff_0c9d_49d0_9896_7ab52df8cd8a);
+
+/// How long UI Automation may wait for an application, to connect and for each call, in
+/// milliseconds: no longer than an answer may take to still be used (module docs).
+#[allow(clippy::cast_possible_truncation)] // The assertion bounds it first.
+const WAIT_MS: u32 = {
+    let ms = LATE_CALL_LIMIT.as_millis();
+    assert!(ms > 0 && ms <= u32::MAX as u128);
+    ms as u32
+};
+
+/// How many containers in a row are searched for the focused element (module docs, "Looking
+/// inside"): the engine's window, the toolkit's element hosting the page, one more.
+const MAX_LOOKS_INSIDE: usize = 3;
 
 /// The properties the question needs, fetched with the element (`UIA_*PropertyId`).
 const PROPERTIES: [i32; 6] = [
@@ -85,23 +144,28 @@ const PROPERTIES: [i32; 6] = [
 /// The size of one slot of a method table.
 const SLOT: usize = size_of::<usize>();
 
+type QueryInterface =
+    unsafe extern "system" fn(this: *mut c_void, iid: *const GUID, object: *mut *mut c_void) -> i32;
 type Release = unsafe extern "system" fn(this: *mut c_void) -> u32;
+type SetU32 = unsafe extern "system" fn(this: *mut c_void, value: u32) -> i32;
 type GetI32 = unsafe extern "system" fn(this: *mut c_void, value: *mut i32) -> i32;
 
 /// The method table of `IUIAutomation`, up to the last method called.
 #[repr(C)]
 struct AutomationMethods {
-    /// `QueryInterface`, `AddRef`.
-    _unknown: [usize; 2],
+    /// Slot 0.
+    query_interface: QueryInterface,
+    /// Slot 1: `AddRef`.
+    _add_ref: usize,
     /// Slot 2.
     release: Release,
     /// Slots 3 to 9: `CompareElements`, `CompareRuntimeIds`, `GetRootElement`,
     /// `ElementFromHandle`, `ElementFromPoint`, `GetFocusedElement`,
     /// `GetRootElementBuildCache`.
     _before_from_handle: [usize; 7],
-    /// Slot 10, `ElementFromHandleBuildCache`: only the Windows tests call it, to see an
-    /// element that does not have the focus (`Session::observe_window`).
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// Slot 10, `ElementFromHandleBuildCache`: the window in front, to look inside (module
+    /// docs), and in the Windows tests an element that does not have the focus
+    /// (`Session::observe_window`).
     element_from_handle_build_cache: unsafe extern "system" fn(
         this: *mut c_void,
         window: *mut c_void,
@@ -123,6 +187,42 @@ struct AutomationMethods {
     /// Slot 20.
     create_cache_request:
         unsafe extern "system" fn(this: *mut c_void, cache_request: *mut *mut c_void) -> i32,
+    /// Slots 21 and 22: `CreateTrueCondition`, `CreateFalseCondition`.
+    _before_property_condition: [usize; 2],
+    /// Slot 23. The value is a `VARIANT` passed by value, as the SDK declares it.
+    create_property_condition: unsafe extern "system" fn(
+        this: *mut c_void,
+        property: i32,
+        value: VARIANT,
+        condition: *mut *mut c_void,
+    ) -> i32,
+}
+
+/// The method table of `IUIAutomation2`, up to the last method called.
+#[repr(C)]
+struct Automation2Methods {
+    /// `QueryInterface`, `AddRef`.
+    _unknown: [usize; 2],
+    /// Slot 2.
+    release: Release,
+    /// Slots 3 to 60: the 55 methods of `IUIAutomation` (3 to 57), `get_AutoSetFocus`,
+    /// `put_AutoSetFocus`, `get_ConnectionTimeout`.
+    _before_connection_timeout: [usize; 58],
+    /// Slot 61: `put_ConnectionTimeout`.
+    set_connection_timeout: SetU32,
+    /// Slot 62: `get_TransactionTimeout`.
+    _get_transaction_timeout: usize,
+    /// Slot 63: `put_TransactionTimeout`.
+    set_transaction_timeout: SetU32,
+}
+
+/// The method table of an interface of which only `Release` is called (`IUIAutomationCondition`).
+#[repr(C)]
+struct UnknownMethods {
+    /// `QueryInterface`, `AddRef`.
+    _unknown: [usize; 2],
+    /// Slot 2.
+    release: Release,
 }
 
 /// The method table of `IUIAutomationCacheRequest`, up to the last method called.
@@ -143,11 +243,21 @@ struct ElementMethods {
     _unknown: [usize; 2],
     /// Slot 2.
     release: Release,
-    /// Slots 3 to 51: `SetFocus`, `GetRuntimeId`, the four `Find` methods,
-    /// `BuildUpdatedCache`, the four property-value getters, the four pattern getters,
-    /// `GetCachedParent`, `GetCachedChildren` (3 to 19), and the 32 `Current` property
-    /// getters from `get_CurrentProcessId` to `get_CurrentProviderDescription` (20 to 51).
-    _before_cached: [usize; 49],
+    /// Slots 3 to 6: `SetFocus`, `GetRuntimeId`, `FindFirst`, `FindAll`.
+    _before_find: [usize; 4],
+    /// Slot 7.
+    find_first_build_cache: unsafe extern "system" fn(
+        this: *mut c_void,
+        scope: i32,
+        condition: *mut c_void,
+        cache_request: *mut c_void,
+        found: *mut *mut c_void,
+    ) -> i32,
+    /// Slots 8 to 51: `FindAllBuildCache`, `BuildUpdatedCache`, the four property-value
+    /// getters, the four pattern getters, `GetCachedParent`, `GetCachedChildren` (8 to 19),
+    /// and the 32 `Current` property getters from `get_CurrentProcessId` to
+    /// `get_CurrentProviderDescription` (20 to 51).
+    _before_cached: [usize; 44],
     /// Slot 52.
     get_cached_process_id: GetI32,
     /// Slot 53.
@@ -173,10 +283,17 @@ struct ElementMethods {
 }
 
 const _: () = {
+    assert!(offset_of!(AutomationMethods, query_interface) == 0);
     assert!(offset_of!(AutomationMethods, release) == 2 * SLOT);
     assert!(offset_of!(AutomationMethods, element_from_handle_build_cache) == 10 * SLOT);
     assert!(offset_of!(AutomationMethods, get_focused_element_build_cache) == 12 * SLOT);
     assert!(offset_of!(AutomationMethods, create_cache_request) == 20 * SLOT);
+    assert!(offset_of!(AutomationMethods, create_property_condition) == 23 * SLOT);
+    assert!(offset_of!(Automation2Methods, release) == 2 * SLOT);
+    assert!(offset_of!(Automation2Methods, set_connection_timeout) == 61 * SLOT);
+    assert!(offset_of!(Automation2Methods, set_transaction_timeout) == 63 * SLOT);
+    assert!(offset_of!(UnknownMethods, release) == 2 * SLOT);
+    assert!(offset_of!(ElementMethods, find_first_build_cache) == 7 * SLOT);
     assert!(offset_of!(CacheRequestMethods, release) == 2 * SLOT);
     assert!(offset_of!(CacheRequestMethods, add_property) == 3 * SLOT);
     assert!(offset_of!(ElementMethods, release) == 2 * SLOT);
@@ -251,6 +368,92 @@ impl Automation {
         }
         Ok(NonNull::new(element).map(Element))
     }
+
+    /// The element of `window`, focused or not, with the properties of `request`: `Ok(None)`
+    /// when the system gives none. A stale handle is refused by the system.
+    fn window_element(&self, window: HWND, request: &CacheRequest) -> Result<Option<Element>, ()> {
+        let mut element = ptr::null_mut();
+        // SAFETY: the method is called on its own object with a window handle (a stale one is
+        // refused), a live cache request and a valid place for the result, which on success
+        // is null or an `IUIAutomationElement` whose reference belongs to the caller.
+        let result = unsafe {
+            (self.methods().element_from_handle_build_cache)(
+                self.0.as_ptr(),
+                window,
+                request.0.as_ptr(),
+                &raw mut element,
+            )
+        };
+        let element = NonNull::new(element).map(Element);
+        if result < 0 {
+            // A reference handed out with a failure is given back by the drop.
+            return Err(());
+        }
+        Ok(element)
+    }
+
+    /// The condition "`HasKeyboardFocus` is true", for looking inside (module docs). `None`
+    /// when the call fails: then nothing is looked inside.
+    fn focus_condition(&self) -> Option<Condition> {
+        let value = VARIANT {
+            Anonymous: VARIANT_0 {
+                Anonymous: VARIANT_0_0 {
+                    vt: VT_BOOL,
+                    wReserved1: 0,
+                    wReserved2: 0,
+                    wReserved3: 0,
+                    Anonymous: VARIANT_0_0_0 {
+                        boolVal: VARIANT_TRUE,
+                    },
+                },
+            },
+        };
+        let mut condition = ptr::null_mut();
+        // SAFETY: the method is called on its own object with a property id, a `VARIANT`
+        // holding a `VARIANT_BOOL` (nothing in it to free) and a valid place for the result;
+        // on success it is an `IUIAutomationCondition` whose reference belongs to the caller.
+        let result = unsafe {
+            (self.methods().create_property_condition)(
+                self.0.as_ptr(),
+                UIA_HasKeyboardFocusPropertyId,
+                value,
+                &raw mut condition,
+            )
+        };
+        let condition = NonNull::new(condition).map(Condition);
+        if result < 0 { None } else { condition }
+    }
+
+    /// Sets how long UI Automation waits for an application, to connect and for each call, to
+    /// [`WAIT_MS`] (module docs). False when the object has no `IUIAutomation2` or a setter
+    /// fails: then the system's waits stay.
+    fn bound_waits(&self) -> bool {
+        let mut second = ptr::null_mut();
+        // SAFETY: `QueryInterface` is called on its own object with a valid interface
+        // identifier and a valid place for the result; on success it is an `IUIAutomation2`
+        // whose reference belongs to the caller, released below.
+        let asked = unsafe {
+            (self.methods().query_interface)(
+                self.0.as_ptr(),
+                &raw const IID_AUTOMATION2,
+                &raw mut second,
+            )
+        };
+        // A failed call hands out nothing to give back.
+        let Some(second) = NonNull::new(second).filter(|_| asked >= 0) else {
+            return false;
+        };
+        // SAFETY: `second` is an `IUIAutomation2` pointer whose reference this function holds;
+        // its table starts with `Automation2Methods`.
+        let methods: &Automation2Methods = unsafe { table(second) };
+        // SAFETY: the setters are called on their own object with a number of milliseconds.
+        let set = unsafe { (methods.set_connection_timeout)(second.as_ptr(), WAIT_MS) } >= 0
+            // SAFETY: as above.
+            && unsafe { (methods.set_transaction_timeout)(second.as_ptr(), WAIT_MS) } >= 0;
+        // SAFETY: the one reference `QueryInterface` gave is given back, once.
+        unsafe { (methods.release)(second.as_ptr()) };
+        set
+    }
 }
 
 impl Drop for Automation {
@@ -278,14 +481,53 @@ impl Drop for CacheRequest {
     }
 }
 
+/// An `IUIAutomationCondition` this thread holds a reference to.
+struct Condition(NonNull<c_void>);
+
+impl Drop for Condition {
+    fn drop(&mut self) {
+        // SAFETY: `self.0` is an `IUIAutomationCondition` pointer this value holds a reference
+        // to (it comes from `CreatePropertyCondition`); the one reference is given back, once.
+        unsafe { (table::<UnknownMethods>(self.0).release)(self.0.as_ptr()) };
+    }
+}
+
 /// An `IUIAutomationElement` this thread holds a reference to.
 struct Element(NonNull<c_void>);
 
 impl Element {
     fn methods(&self) -> &ElementMethods {
         // SAFETY: `self.0` is an `IUIAutomationElement` pointer this value holds a reference
-        // to (it comes from `GetFocusedElementBuildCache`).
+        // to (it comes from `GetFocusedElementBuildCache`, `ElementFromHandleBuildCache` or
+        // `FindFirstBuildCache`).
         unsafe { table(self.0) }
+    }
+
+    /// The first of this element's descendants that matches `condition`, with the properties
+    /// of `request`: `Ok(None)` when none does. One call into the application.
+    fn find_first(
+        &self,
+        condition: &Condition,
+        request: &CacheRequest,
+    ) -> Result<Option<Element>, ()> {
+        let mut found = ptr::null_mut();
+        // SAFETY: the method is called on its own object with a valid scope, a live condition,
+        // a live cache request and a valid place for the result, which on success is null or
+        // an `IUIAutomationElement` whose reference belongs to the caller.
+        let result = unsafe {
+            (self.methods().find_first_build_cache)(
+                self.0.as_ptr(),
+                TreeScope_Descendants,
+                condition.0.as_ptr(),
+                request.0.as_ptr(),
+                &raw mut found,
+            )
+        };
+        let found = NonNull::new(found).map(Element);
+        if result < 0 {
+            return Err(());
+        }
+        Ok(found)
     }
 
     /// One cached 32-bit property. Reads the cache inside this process.
@@ -380,6 +622,9 @@ impl Drop for Element {
 pub(super) struct Session {
     /// The cache request of every question; dropped before the automation object.
     request: Option<CacheRequest>,
+    /// "`HasKeyboardFocus` is true", for looking inside; `None` when it could not be made.
+    /// Dropped before the automation object.
+    focus: Option<Condition>,
     /// `None` only while the session is being opened or dropped.
     automation: Option<Automation>,
 }
@@ -399,36 +644,46 @@ impl Session {
         // From here on dropping the session uninitialises COM.
         let mut session = Self {
             request: None,
+            focus: None,
             automation: None,
         };
-        let mut automation = ptr::null_mut();
-        // SAFETY: the class and interface identifiers are valid for the call, there is no
-        // outer object, and `automation` is a valid place for the result. The object is
-        // created inside this process; nothing is started and nothing is reached over a
-        // network.
-        let created = unsafe {
-            CoCreateInstance(
-                &raw const CLASS_AUTOMATION,
-                ptr::null_mut(),
-                CLSCTX_INPROC_SERVER,
-                &raw const IID_AUTOMATION,
-                &raw mut automation,
-            )
-        };
-        if created < 0 {
-            return None;
-        }
-        let automation = Automation(NonNull::new(automation)?);
+        let automation = CLASSES_AUTOMATION.iter().find_map(create)?;
+        // Best effort: without it the system's waits stay (module docs).
+        let _ = automation.bound_waits();
         session.request = Some(automation.cache_request()?);
+        session.focus = automation.focus_condition();
         session.automation = Some(automation);
         Some(session)
     }
+}
+
+/// An automation object of `class`, asked for `IUIAutomation`; `None` when the system has no
+/// such class or the call fails.
+fn create(class: &GUID) -> Option<Automation> {
+    let mut automation = ptr::null_mut();
+    // SAFETY: the class and interface identifiers are valid for the call, there is no outer
+    // object, and `automation` is a valid place for the result. The object is created inside
+    // this process; nothing is started and nothing is reached over a network.
+    let created = unsafe {
+        CoCreateInstance(
+            class,
+            ptr::null_mut(),
+            CLSCTX_INPROC_SERVER,
+            &raw const IID_AUTOMATION,
+            &raw mut automation,
+        )
+    };
+    if created < 0 {
+        return None;
+    }
+    NonNull::new(automation).map(Automation)
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
         // The objects go before the apartment they live in.
         self.request = None;
+        self.focus = None;
         self.automation = None;
         // SAFETY: balances the successful `CoInitializeEx` of `open`, on the same thread.
         unsafe { CoUninitialize() };
@@ -450,16 +705,52 @@ impl Session {
         };
         // The one call: the element and its properties are chosen together, here.
         let element = automation.focused_element(request);
-        let probed = answered(Observation::Failed);
         let observation = match element {
-            Ok(Some(element)) => element.observation(),
+            Ok(Some(element)) => {
+                let observation = element.observation();
+                self.inside(automation, request, &element, observation)
+                    .unwrap_or(observation)
+            }
             Ok(None) => Observation::NoElement,
             Err(()) => Observation::Failed,
         };
-        Probed {
-            observation,
-            ..probed
+        answered(observation)
+    }
+
+    /// What the element with the keyboard focus inside the window in front says, when the
+    /// focused `element` is a browser engine's window that says it does not have the focus
+    /// (module docs, "Looking inside"). `None`: nothing to look inside, nothing found, or only
+    /// containers; the first answer stays.
+    fn inside(
+        &self,
+        automation: &Automation,
+        request: &CacheRequest,
+        element: &Element,
+        observation: Observation,
+    ) -> Option<Observation> {
+        let window = element.native_window().ok().filter(|&window| window != 0)?;
+        let window = usize::try_from(window).ok()? as HWND;
+        // The class tells a browser engine's window (`classify::control_kind`); the style
+        // only matters for the system's edit controls.
+        if !look_inside(control_kind(&real_class(window), 0), observation) {
+            return None;
         }
+        let focus = self.focus.as_ref()?;
+        // SAFETY: reads what the system keeps about the window; a stale handle gives null.
+        let root = unsafe { GetAncestor(window, GA_ROOT) };
+        if root.is_null() {
+            return None;
+        }
+        let mut container = automation.window_element(root, request).ok()??;
+        for _ in 0..MAX_LOOKS_INSIDE {
+            let found = container.find_first(focus, request).ok()??;
+            let seen = found.observation();
+            if !look_further(seen) {
+                return Some(seen);
+            }
+            container = found;
+        }
+        None
     }
 }
 
@@ -471,25 +762,9 @@ impl Session {
         let (Some(automation), Some(request)) = (&self.automation, &self.request) else {
             return Observation::Failed;
         };
-        let mut element = ptr::null_mut();
-        // SAFETY: the method is called on its own object with a window handle (a stale one is
-        // refused), a live cache request and a valid place for the result, which on success
-        // is an `IUIAutomationElement` whose reference belongs to the caller.
-        let result = unsafe {
-            (automation.methods().element_from_handle_build_cache)(
-                automation.0.as_ptr(),
-                usize::try_from(window).unwrap_or(0) as *mut c_void,
-                request.0.as_ptr(),
-                &raw mut element,
-            )
-        };
-        match NonNull::new(element) {
-            Some(element) if result >= 0 => Element(element).observation(),
-            Some(element) => {
-                drop(Element(element));
-                Observation::Failed
-            }
-            None => Observation::Failed,
+        match automation.window_element(usize::try_from(window).unwrap_or(0) as HWND, request) {
+            Ok(Some(element)) => element.observation(),
+            _ => Observation::Failed,
         }
     }
 

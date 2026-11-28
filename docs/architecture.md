@@ -160,6 +160,12 @@ exits with status 64 (a usage error), is ended with `SIGTERM`, or fails five sta
 within a second each is not started again. On macOS a `SIGTERM` (an installer, `killall`) cannot
 be told from a crash behind `open`, so it is restarted there.
 
+"Quit Iamb" stops the service too: the UI host leaves `run/stop-service` before it exits, and
+the supervisor stops the worker in order and exits (`iamb_service::supervisor`, "Stop
+requests"). A UI host that opens while no supervisor holds `run/supervisor.lock` (one opened from
+its shortcut rather than by the supervisor at login) starts the supervisor itself, with
+`--no-ui-host`, as "Start it again" does.
+
 ### 3.3 Files on disk
 
 | Item | macOS | Windows |
@@ -169,7 +175,7 @@ be told from a crash behind `open`, so it is restarted there.
 | Attachments | `attachments/<profile id>/<sha256>` | same |
 | Logs | `logs/<process>.log` (rotated, 5 × 1 MB) | same |
 | Locks | `run/supervisor.lock`, `run/store.lock`, `run/desktop.lock` (one UI host per data root) | same |
-| Signals between processes | `run/restart-worker` (UI host to supervisor: restart the worker, §3.2), `run/desktop.quit` (the UI host ended on purpose, §3.2); empty files, taken by removing them | same |
+| Signals between processes | `run/restart-worker` (UI host to supervisor: restart the worker, §3.2), `run/stop-service` (UI host to supervisor, on "Quit Iamb": stop the worker and exit, §3.2), `run/desktop.quit` (the UI host ended on purpose, §3.2); empty files, taken by removing them | same |
 | Endpoints | `run/service.sock`, `run/sync.sock` | `\\.\pipe\iamb-service-<user SID>-<secret>`, `\\.\pipe\iamb-sync-<user SID>-<secret>`; each secret (128 random bits, new for every bind) in `run/service.pipe`, `run/sync.pipe`; `run/service.pipe.lock`, `run/sync.pipe.lock` |
 | Pause | `run/paused` while Iamb is paused, so that a worker started afresh (a crash, a restart, a logout, a restart of the machine) starts paused, and says so (`ServiceStatus.paused_kept`: "Iamb is still paused"). Only a regular file counts, looked at without following a link; anything else there means not paused and is removed (a directory that is not empty is moved aside to `run/paused.aside-<n>`, so the pause can still be kept) (`iamb_service::worker::engine`, "Pause across a restart") | same |
 

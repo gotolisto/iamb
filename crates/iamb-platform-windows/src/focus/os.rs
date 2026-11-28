@@ -132,7 +132,7 @@ pub fn window_class(window: u64) -> Option<String> {
 
 /// The class `window` is built on: for a control that a toolkit registered under its own
 /// name on top of a system class, the system class.
-fn real_class(window: HWND) -> String {
+pub(super) fn real_class(window: HWND) -> String {
     let mut units = [0_u16; 128];
     // SAFETY: the buffer holds the number of units passed. The call reads what the system
     // keeps about the window and sends it no message.

@@ -367,7 +367,9 @@ pub fn login_item(item: &dyn LoginItem) -> Res<LoginView> {
 }
 
 /// Asks the supervisor to stop and start the worker: "Restart the helper" and "Start it again"
-/// (UX specification §4.2, §4.6, §11.1). See [`LaunchSupervisor`].
+/// (UX specification §4.2, §4.6, §11.1); starts it when the UI host opens and none runs; asks it
+/// to stop when the user quits Iamb (§4, "Quitting stops the service too"). See
+/// [`LaunchSupervisor`].
 pub trait Supervisor: Send + Sync {
     /// Stops the worker and starts it again.
     ///
@@ -375,12 +377,31 @@ pub trait Supervisor: Send + Sync {
     ///
     /// `unavailable` when the supervisor cannot be reached.
     fn restart_worker(&self) -> Res<()>;
+
+    /// Starts the supervisor when none runs: true when one was started, false when one runs.
+    ///
+    /// # Errors
+    ///
+    /// `unavailable` when the supervisor is not found or cannot be started.
+    fn start_if_stopped(&self) -> Res<bool>;
+
+    /// Asks a running supervisor to stop the worker and exit. With none running there is nothing
+    /// to ask, and nothing is left behind.
+    ///
+    /// # Errors
+    ///
+    /// `unavailable` when the request cannot be made.
+    fn stop_service(&self) -> Res<()>;
 }
 
 /// The file in `run/` that asks the supervisor for a worker started afresh: the same name as
 /// `iamb_service::supervisor::RESTART_REQUEST` (the UI host does not depend on the service crate;
 /// a test compares the two).
 pub const RESTART_REQUEST: &str = "restart-worker";
+
+/// The file in `run/` that asks the supervisor to stop the worker and exit: the same name as
+/// `iamb_service::supervisor::STOP_REQUEST` (a test compares the two).
+pub const STOP_REQUEST: &str = "stop-service";
 
 /// How the UI host starts the supervisor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -519,6 +540,35 @@ impl Supervisor for LaunchSupervisor {
             _ => Ok(()),
         }
     }
+
+    fn start_if_stopped(&self) -> Res<bool> {
+        if supervisor_running(&self.root.join("run")) {
+            return Ok(false);
+        }
+        let Some(launch) = &self.launch else {
+            return Err(CommandError::new(
+                "unavailable",
+                "Iamb cannot find its background service; reinstalling Iamb puts it back",
+            ));
+        };
+        let (program, args) = launch_command(launch, &self.root);
+        start_supervisor(program, &args, matches!(launch, Launch::Open(_)))?;
+        Ok(true)
+    }
+
+    fn stop_service(&self) -> Res<()> {
+        let run = self.root.join("run");
+        if !supervisor_running(&run) {
+            return Ok(());
+        }
+        // Created new, as the restart request: a link in its place is not followed.
+        crate::paths::create_flag_file(&run.join(STOP_REQUEST)).map_err(|e| {
+            CommandError::new(
+                "unavailable",
+                format!("cannot ask the background service to stop: {e}"),
+            )
+        })
+    }
 }
 
 /// True when a supervisor holds `run/supervisor.lock` (`iamb-service`'s `supervisor::take_lock`).
@@ -592,6 +642,17 @@ impl Supervisor for NoSupervisor {
             "unavailable",
             "this build cannot restart the background service",
         ))
+    }
+
+    fn start_if_stopped(&self) -> Res<bool> {
+        Err(CommandError::new(
+            "unavailable",
+            "this build cannot start the background service",
+        ))
+    }
+
+    fn stop_service(&self) -> Res<()> {
+        Ok(())
     }
 }
 
