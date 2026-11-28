@@ -67,7 +67,10 @@
 //! (`Detail::inside`) and judged by the same rules as any other (a password field is `Secure`,
 //! a shell is not believed, a custom element only at a second look), and it is believed only
 //! from a process the window's structure accepts, as a late answer is (`secure`, step 4): the
-//! window in front may hold another process's window beside the page.
+//! window in front may hold another process's window beside the page. An engine that draws
+//! into the window without any window of its own there (`WhatsApp` for Windows: process
+//! `msedgewebview2` answers for the message box) is accepted for its own framework's
+//! elements in an engine's window only.
 //!
 //! # A hung application costs a second, not twenty
 //!

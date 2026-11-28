@@ -22,7 +22,15 @@
 //!    beside the page) is not accepted; any element it provides is `Unknown(NotInspectable)`.
 //!    Process ancestry is not looked at: it cannot be read reliably (a parent may have ended
 //!    and its id been given to another process), so the processes are the ones the system
-//!    names as owners of those windows.
+//!    names as owners of those windows. An element found by looking inside the window
+//!    (`uia`, "Looking inside") passes the same test even when it came in time, with one
+//!    more way through, for a browser engine that draws into the window without a window of
+//!    its own (the system's web view hosted visually in a `WinUI` window, `WhatsApp` for Windows
+//!    in the real-machine data): in an engine's window, an element of the engine's own
+//!    framework ("Chrome") from a process that owns **no** window anywhere inside the window
+//!    in front ([`Desk::owns_window_inside`]). Such an element is in the window's accessibility
+//!    tree only because the application put it there; a process with a window of its own
+//!    beside the page is still refused.
 //! 5. The window must still be in front. If it is not, the answer just obtained may be about
 //!    another window and is thrown away: `Unknown(FocusMoved)`.
 //!
@@ -33,7 +41,7 @@ use std::time::{Duration, Instant};
 
 use iamb_platform::{FieldSecurity, FocusToken, UnknownReason};
 
-use super::classify::{ControlKind, Judgement, Observation, classify, custom_candidate};
+use super::classify::{ControlKind, Framework, Judgement, Observation, classify, custom_candidate};
 use super::inspect::{Answer, Inspector, Lateness, ProbeSource, Subject, Wake};
 
 /// The window in front.
@@ -86,6 +94,8 @@ pub(crate) trait Desk {
     /// window in `front`: one of its ancestors up to `front`, or one of its descendants. A web
     /// view's engine process does, for the window it draws the page in.
     fn on_control_line(&self, front: Front, control: u64, pid: u32) -> bool;
+    /// True when process `pid` owns `front` or any window inside it (module docs, step 4).
+    fn owns_window_inside(&self, front: Front, pid: u32) -> bool;
 }
 
 /// What the running watcher tells a question (`None` to [`judge`] without one).
@@ -176,12 +186,27 @@ pub(crate) fn judge<D: Desk, S: ProbeSource>(
                             || desk.on_control_line(front, control.window, process)
                     })
                 };
+                // An engine drawing into the window without a window of its own (module docs,
+                // step 4): only for an element found inside.
+                let hosted = |observation| match observation {
+                    Observation::Element {
+                        process, detail, ..
+                    } => {
+                        detail.inside
+                            && process != 0
+                            && matches!(kind, ControlKind::WebEngine)
+                            && matches!(detail.framework, Framework::Chrome)
+                            && !desk.owns_window_inside(front, process)
+                    }
+                    Observation::NoElement | Observation::Failed => false,
+                };
+                let accepted = |observation| on_line(observation) || hosted(observation);
                 match inspector.observe(lateness, left) {
                     // An element found by looking inside the window, not named by the system as
                     // focused (`uia`, "Looking inside"), passes the same test as a late answer:
                     // the window in front may hold another process's window beside the page.
                     Answer::Observed(observation) if found_inside(observation) => {
-                        if on_line(observation) {
+                        if accepted(observation) {
                             judged(observation)
                         } else {
                             elsewhere(Judgement::passing(UnknownReason::NotInspectable))
@@ -189,7 +214,7 @@ pub(crate) fn judge<D: Desk, S: ProbeSource>(
                     }
                     Answer::Observed(observation) => judged(observation),
                     Answer::Late(observation) => {
-                        if on_line(observation) {
+                        if accepted(observation) {
                             judged(observation)
                         } else {
                             elsewhere(Judgement::passing(UnknownReason::NotInspectable))
@@ -273,6 +298,8 @@ mod tests {
         controls_read: Cell<u32>,
         /// Processes that own windows on the focused control's line.
         inner: Vec<u32>,
+        /// Processes that own a window elsewhere inside the window in front.
+        beside: Vec<u32>,
     }
 
     impl FakeDesk {
@@ -287,6 +314,7 @@ mod tests {
                 control: Cell::new(control),
                 controls_read: Cell::new(0),
                 inner: Vec::new(),
+                beside: Vec::new(),
             }
         }
 
@@ -317,6 +345,10 @@ mod tests {
 
         fn on_control_line(&self, _front: Front, _control: u64, pid: u32) -> bool {
             self.inner.contains(&pid)
+        }
+
+        fn owns_window_inside(&self, front: Front, pid: u32) -> bool {
+            pid == front.pid || self.inner.contains(&pid) || self.beside.contains(&pid)
         }
     }
 
@@ -772,18 +804,22 @@ mod tests {
         };
         let normal = Judgement::settled(FieldSecurity::Normal);
         let elsewhere = Judgement::passing(UnknownReason::NotInspectable);
-        for (process, inner, expected) in [
+        for (process, inner, beside, expected) in [
             // The window's process, the engine window's, one with a window on its line.
-            (EDITOR.pid, vec![], normal),
-            (ENGINE.pid, vec![], normal),
-            (60, vec![60], normal),
-            // A process elsewhere in the window (a pane beside the page), or none.
-            (60, vec![], elsewhere),
-            (0, vec![], elsewhere),
+            (EDITOR.pid, vec![], vec![], normal),
+            (ENGINE.pid, vec![], vec![], normal),
+            (60, vec![60], vec![], normal),
+            // A process with a window elsewhere in the window (a pane beside the page), or none.
+            (60, vec![], vec![60], elsewhere),
+            (0, vec![], vec![], elsewhere),
+            // The engine drawing into the window without a window of its own (the real-machine
+            // data of WhatsApp for Windows): its process owns no window inside.
+            (70, vec![], vec![], normal),
         ] {
             let source = FakeSource::answering(&[found(process)]);
             let mut desk = FakeDesk::with(ENGINE);
             desk.inner = inner;
+            desk.beside = beside;
             let inspector = Inspector::new(source);
             inspector.wait_open();
             assert_eq!(
@@ -810,6 +846,53 @@ mod tests {
                 LONG
             ),
             normal
+        );
+    }
+
+    #[test]
+    fn a_process_without_a_window_is_believed_only_for_the_engines_element_in_its_window() {
+        use super::super::classify::Detail;
+        let element = |password, framework| Observation::Element {
+            password,
+            control_type: 50004,
+            process: 70,
+            detail: Detail {
+                has_focus: true,
+                window_root: false,
+                framework,
+                inside: true,
+            },
+        };
+        let found = |framework| element(false, framework);
+        let judged = |control: Control, observation| {
+            let inspector = Inspector::new(FakeSource::answering(&[observation]));
+            inspector.wait_open();
+            judge(
+                &FakeDesk::with(control),
+                &inspector,
+                &EDITOR.token(),
+                None,
+                LONG,
+            )
+        };
+        let elsewhere = Judgement::passing(UnknownReason::NotInspectable);
+        assert_eq!(
+            judged(ENGINE, found(Framework::Chrome)),
+            Judgement::settled(FieldSecurity::Normal)
+        );
+        // Not the engine's framework: a toolkit's element from a process with no window.
+        assert_eq!(judged(ENGINE, found(Framework::Xaml)), elsewhere);
+        // Not an engine's window: the rule is for engines only.
+        let other = Control {
+            kind: ControlKind::Other,
+            ..ENGINE
+        };
+        assert_eq!(judged(other, found(Framework::Chrome)), elsewhere);
+        // A password field found that way is settled as one.
+        let password = element(true, Framework::Chrome);
+        assert_eq!(
+            judged(ENGINE, password),
+            Judgement::settled(FieldSecurity::Secure)
         );
     }
 
