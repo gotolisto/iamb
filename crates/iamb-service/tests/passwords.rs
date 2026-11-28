@@ -3,9 +3,17 @@
 //! field from a palette pick, is refused in an ordinary field unless it allows any field, and is
 //! removed with its value.
 
+// macOS does not type passwords yet (ADR-0032 decision 8): the typing tests and their helpers
+// are not built there.
+#![cfg_attr(
+    target_os = "macos",
+    allow(unused, reason = "the typing tests do not run on macOS")
+)]
+
 mod common;
 
 use std::fs;
+use std::sync::Arc;
 
 use common::{Harness, LIBRARY, diagnostic_codes, files_under};
 use iamb_core::model::Id;
@@ -13,6 +21,16 @@ use iamb_core::password::Password;
 use iamb_ipc::{Client, ErrorCode, FocusRef, RequestBody, ResponseBody, Role, Secret};
 use iamb_platform::FocusToken;
 use iamb_platform::mock::MockWindow;
+use iamb_service::vault::FileVault;
+
+/// A worker whose vault is the file vault in its data root, on every system: the tests must
+/// not touch the Credential Manager or the Keychain of the machine they run on.
+fn start() -> Harness {
+    Harness::start_with(LIBRARY, |c| {
+        let dir = c.dirs.root().join("passwords");
+        c.vault = Some(Arc::new(FileVault::new(dir)));
+    })
+}
 
 const VALUE: &str = "Tr0ub4dor&3 é";
 
@@ -64,9 +82,10 @@ fn anywhere_but_the_vault(root: &std::path::Path, needle: &str) -> bool {
     })
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn a_password_is_typed_into_a_password_field_as_keys() {
-    let h = Harness::start(LIBRARY);
+    let h = start();
     let mut ui = h.client(Role::Ui);
     let saved = put(&mut ui, None, "Bank", false, Some(VALUE)).expect("saved");
     assert_eq!(list(&mut ui), std::slice::from_ref(&saved));
@@ -89,9 +108,10 @@ fn a_password_is_typed_into_a_password_field_as_keys() {
     );
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn a_password_is_refused_in_an_ordinary_field_unless_it_allows_any_field() {
-    let h = Harness::start(LIBRARY);
+    let h = start();
     let mut ui = h.client(Role::Ui);
     let only = put(&mut ui, None, "Bank", false, Some("first")).expect("saved");
     type_into(&h, &mut ui, only.id, h.editor);
@@ -107,7 +127,7 @@ fn a_password_is_refused_in_an_ordinary_field_unless_it_allows_any_field() {
 
 #[test]
 fn a_snippet_is_still_refused_in_a_password_field() {
-    let h = Harness::start(LIBRARY);
+    let h = start();
     let mut ui = h.client(Role::Ui);
     let bank =
         h.os.open_window(MockWindow::new("org.example.bank", 400).secure());
@@ -125,7 +145,7 @@ fn a_snippet_is_still_refused_in_a_password_field() {
 
 #[test]
 fn bad_labels_and_values_are_refused_and_nothing_is_written() {
-    let h = Harness::start(LIBRARY);
+    let h = start();
     let mut ui = h.client(Role::Ui);
     assert_eq!(
         put(&mut ui, None, " ", false, Some("x")),
@@ -150,7 +170,7 @@ fn bad_labels_and_values_are_refused_and_nothing_is_written() {
 
 #[test]
 fn a_deleted_password_takes_its_value_with_it() {
-    let h = Harness::start(LIBRARY);
+    let h = start();
     let mut ui = h.client(Role::Ui);
     let p = put(&mut ui, None, "Bank", false, Some("secret")).expect("saved");
     let file = h.dir.path().join("passwords").join(p.id.to_string());
@@ -166,6 +186,7 @@ fn a_deleted_password_takes_its_value_with_it() {
             .map_err(|e| e.remote_code()),
         Err(Some(ErrorCode::NotFound))
     );
+    #[cfg(not(target_os = "macos"))]
     assert_eq!(
         ui.call(RequestBody::TypePassword {
             id: p.id,
@@ -176,9 +197,10 @@ fn a_deleted_password_takes_its_value_with_it() {
     );
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn a_password_whose_value_is_gone_types_nothing_and_says_so() {
-    let h = Harness::start(LIBRARY);
+    let h = start();
     let mut ui = h.client(Role::Ui);
     let p = put(&mut ui, None, "Bank", false, Some("secret")).expect("saved");
     fs::remove_file(h.dir.path().join("passwords").join(p.id.to_string())).expect("removed");
@@ -207,7 +229,7 @@ fn a_password_whose_value_is_gone_types_nothing_and_says_so() {
 
 #[test]
 fn the_command_line_tool_cannot_reach_passwords() {
-    let h = Harness::start(LIBRARY);
+    let h = start();
     let mut cli = h.client(Role::Cli);
     for request in [
         RequestBody::ListPasswords {},
@@ -222,4 +244,21 @@ fn the_command_line_tool_cannot_reach_passwords() {
             "{code:?}"
         );
     }
+}
+
+/// ADR-0032 decision 8: macOS keeps passwords but does not type them yet.
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_does_not_type_passwords_yet() {
+    let h = start();
+    let mut ui = h.client(Role::Ui);
+    let p = put(&mut ui, None, "Bank", false, Some("secret")).expect("saved");
+    assert_eq!(
+        ui.call(RequestBody::TypePassword {
+            id: p.id,
+            focus: None
+        })
+        .map_err(|e| e.remote_code()),
+        Err(Some(ErrorCode::NotImplemented))
+    );
 }

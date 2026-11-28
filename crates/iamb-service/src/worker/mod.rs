@@ -300,7 +300,12 @@ pub(crate) enum Explicit {
     },
     /// `ReopenLastForm`.
     Reopen,
-    /// `TypePassword` (ADR-0032), with the password's setting read from the store.
+    /// `TypePassword` (ADR-0032), with the password's setting read from the store. Never made on
+    /// macOS, which does not type passwords yet.
+    #[cfg_attr(
+        target_os = "macos",
+        allow(dead_code, reason = "macOS answers TypePassword with not_implemented")
+    )]
     Password { id: Id, any_field: bool },
 }
 
