@@ -430,9 +430,10 @@ pub(crate) fn handle(shared: &Arc<Shared>, _role: Role, body: RequestBody) -> An
         RequestBody::PutPassword {
             id,
             label,
+            abbreviation,
             any_field,
             value,
-        } => put_password(shared, id, label, any_field, value),
+        } => put_password(shared, id, label, abbreviation, any_field, value),
         RequestBody::DeletePassword { id } => delete_password(shared, id),
         // macOS turns secure keyboard entry on in a password field, which hides the injector's
         // markers from the event tap, and its `Secure` verdict can be another application's
@@ -579,11 +580,12 @@ fn put_password(
     shared: &Shared,
     id: Option<Id>,
     label: String,
+    abbreviation: Option<String>,
     any_field: bool,
     value: Option<iamb_ipc::Secret<String>>,
 ) -> Answer {
     let mut value = value.map(|v| Sensitive::new(v.into_inner()));
-    let answer = put_password_value(shared, id, label, any_field, value.as_ref());
+    let answer = put_password_value(shared, id, label, abbreviation, any_field, value.as_ref());
     if let Some(v) = &mut value {
         iamb_core::password::wipe(v.expose_mut());
     }
@@ -594,11 +596,33 @@ fn put_password_value(
     shared: &Shared,
     id: Option<Id>,
     label: String,
+    abbreviation: Option<String>,
     any_field: bool,
     value: Option<&Sensitive<String>>,
 ) -> Answer {
     let invalid = |e: iamb_core::password::PasswordError| err(ErrorCode::Invalid, e.to_string());
     iamb_core::password::check_label(&label).map_err(invalid)?;
+    let abbreviation = abbreviation
+        .filter(|a| !a.trim().is_empty())
+        .map(|a| Abbreviation::new(a.trim()))
+        .transpose()
+        .map_err(|e| err(ErrorCode::Invalid, e.to_string()))?;
+    // Checked before the value is written: a conflict must not leave a new value behind.
+    if let Some(a) = &abbreviation {
+        let key = a.fold_key();
+        let me = id;
+        let taken = write(shared, move |ctx| {
+            ctx.store.list_passwords().map_err(|e| store_error(&e))
+        })?
+        .into_iter()
+        .any(|p| Some(p.id) != me && p.abbreviation.is_some_and(|b| b.fold_key() == key));
+        if taken {
+            return Err(err(
+                ErrorCode::Conflict,
+                "another password has this abbreviation",
+            ));
+        }
+    }
     if let Some(v) = value {
         iamb_core::password::check_value(v.expose()).map_err(invalid)?;
     }
@@ -615,6 +639,7 @@ fn put_password_value(
     let password = Password {
         id: id.unwrap_or_else(new_id),
         label,
+        abbreviation,
         any_field,
         created_at: existing.as_ref().map_or(now, |p| p.created_at),
         updated_at: now,

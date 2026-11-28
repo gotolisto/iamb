@@ -162,6 +162,8 @@ export interface FolderDraft {
 export interface PasswordEntry {
   id: string;
   label: string;
+  /** Typed in a password field, followed by a space, it types the password there; "" for none. */
+  abbreviation: string;
   /** It may also be typed into a field Iamb sees as ordinary. */
   anyField: boolean;
   updatedAt: number;
@@ -171,6 +173,7 @@ export interface PasswordEntry {
 export interface PasswordDraft {
   id?: string;
   label: string;
+  abbreviation: string;
   anyField: boolean;
   value?: string;
 }

@@ -1323,6 +1323,9 @@ pub enum RequestBody {
         id: Option<Id>,
         /// Its label.
         label: String,
+        /// What typed in a password field types it (ADR-0032); absent for none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        abbreviation: Option<String>,
         /// It may be typed into an ordinary field too.
         any_field: bool,
         /// The new value.

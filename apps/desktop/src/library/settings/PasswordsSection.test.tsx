@@ -25,6 +25,7 @@ describe("Passwords (ADR-0032)", () => {
     const save = within(dialog).getByRole("button", { name: PASSWORD_COPY.save });
     expect((save as HTMLButtonElement).disabled).toBe(true);
     await user.type(within(dialog).getByLabelText(PASSWORD_COPY.name), "Bank");
+    await user.type(within(dialog).getByLabelText(PASSWORD_COPY.abbreviation), ";bank");
     const value = within(dialog).getByLabelText(PASSWORD_COPY.value);
     expect(value.getAttribute("type")).toBe("password");
     await user.type(value, "hunter2");
@@ -33,13 +34,14 @@ describe("Passwords (ADR-0032)", () => {
     const list = await screen.findByRole("list", { name: "Passwords" });
     expect(within(list).getByText("Bank")).toBeTruthy();
     expect(within(list).getByText(/Password fields only/)).toBeTruthy();
+    expect(within(list).getByText(";bank")).toBeTruthy();
     expect(document.body.textContent).not.toContain("hunter2");
     expect(r.library.calls).toContain("savePassword");
   });
 
   it("changes a password's setting and keeps its value when none is typed", async () => {
     const r = rig();
-    await r.env.api.savePassword({ label: "Mail", anyField: false, value: "secret" });
+    await r.env.api.savePassword({ label: "Mail", abbreviation: "", anyField: false, value: "secret" });
     const user = userEvent.setup();
     render(<SettingsView env={r.env} />);
     await screen.findByRole("heading", { name: "General" });
@@ -67,7 +69,7 @@ describe("Passwords (ADR-0032)", () => {
 
   it("removes a password after asking", async () => {
     const r = rig();
-    await r.env.api.savePassword({ label: "Old", anyField: false, value: "x" });
+    await r.env.api.savePassword({ label: "Old", abbreviation: "", anyField: false, value: "x" });
     const user = userEvent.setup();
     render(<SettingsView env={r.env} />);
     await screen.findByRole("heading", { name: "General" });
@@ -76,5 +78,21 @@ describe("Passwords (ADR-0032)", () => {
     await user.click(screen.getByRole("button", { name: PASSWORD_COPY.removeConfirm }));
     expect(await screen.findByText(PASSWORD_COPY.empty)).toBeTruthy();
     expect(r.library.calls).toContain("deletePassword");
+  });
+
+  it("refuses an abbreviation another password has", async () => {
+    const r = rig();
+    await r.env.api.savePassword({ label: "Bank", abbreviation: ";bank", anyField: false, value: "a" });
+    const user = userEvent.setup();
+    render(<SettingsView env={r.env} />);
+    await screen.findByRole("heading", { name: "General" });
+    await user.click(screen.getByRole("button", { name: "Passwords" }));
+    await user.click(await screen.findByRole("button", { name: PASSWORD_COPY.add }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText(PASSWORD_COPY.name), "Other");
+    await user.type(within(dialog).getByLabelText(PASSWORD_COPY.abbreviation), ";BANK");
+    await user.type(within(dialog).getByLabelText(PASSWORD_COPY.value), "b");
+    await user.click(within(dialog).getByRole("button", { name: PASSWORD_COPY.save }));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(PASSWORD_COPY.conflict);
   });
 });

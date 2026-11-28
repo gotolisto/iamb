@@ -765,3 +765,82 @@ fn a_password_is_cancelled_by_another_window_of_its_application() {
     );
     assert!(engine.holds_request());
 }
+
+fn with_password(abbr: &str) -> Snapshot {
+    Snapshot::build_with_passwords(
+        [snippet(1, "brb", "be right back")],
+        EngineSettings::default(),
+        [(id(9), Abbreviation::new(abbr).expect("abbreviation"))],
+    )
+}
+
+fn type_str(engine: &mut Engine, env: &FakeEnv, text: &str) -> Vec<Action> {
+    let mut out = Vec::new();
+    for (i, c) in text.chars().enumerate() {
+        out.extend(engine.handle(Event::char(c, i as u64), env));
+    }
+    out
+}
+
+/// ADR-0032: a password's abbreviation typed in a password field, then a delimiter, is deleted
+/// and the password typed in its place; the delimiter is not typed again.
+#[test]
+fn a_password_abbreviation_types_the_password_in_a_password_field() {
+    let env = FakeEnv::default();
+    let mut engine = Engine::new(with_password(";bank"));
+    engine.handle(Event::SecureState(SecureState::Secure), &env);
+    let out = type_str(&mut engine, &env, ";bank ");
+    assert_eq!(out[0], Action::DeleteBack(6));
+    assert_eq!(out[1], Action::TypePassword { password: id(9) });
+    assert!(matches!(out[2], Action::Expanded { snippet, chars_saved: 0, .. } if snippet == id(9)));
+    assert_eq!(out.len(), 3);
+    assert_eq!(engine.buffered_len(), 0);
+}
+
+/// Snippets never expand in a password field, and a password's abbreviation never expands in
+/// an ordinary one.
+#[test]
+fn password_abbreviations_and_snippets_keep_to_their_fields() {
+    let env = FakeEnv::default();
+    let mut engine = Engine::new(with_password(";bank"));
+    engine.handle(Event::SecureState(SecureState::Secure), &env);
+    assert!(type_str(&mut engine, &env, "brb ").is_empty());
+
+    let mut engine = Engine::new(with_password(";bank"));
+    engine.handle(Event::SecureState(SecureState::Normal), &env);
+    assert!(type_str(&mut engine, &env, ";bank ").is_empty());
+    assert_eq!(
+        texts(&type_str(&mut engine, &env, "brb ")),
+        "be right back "
+    );
+}
+
+/// With no password abbreviation, nothing typed in a password field is stored (ADR-0012), and
+/// pause stops password abbreviations too.
+#[test]
+fn a_password_field_stores_nothing_without_a_password_abbreviation_or_while_paused() {
+    let env = FakeEnv::default();
+    let mut engine = Engine::new(Snapshot::build(
+        [snippet(1, "brb", "be right back")],
+        EngineSettings::default(),
+    ));
+    engine.handle(Event::SecureState(SecureState::Secure), &env);
+    type_str(&mut engine, &env, "hunter");
+    assert_eq!(engine.buffered_len(), 0);
+
+    let mut engine = Engine::new(with_password(";bank"));
+    engine.handle(Event::SecureState(SecureState::Secure), &env);
+    engine.handle(Event::Paused(true), &env);
+    assert!(type_str(&mut engine, &env, ";bank ").is_empty());
+    assert_eq!(engine.buffered_len(), 0);
+}
+
+/// An abbreviation in the middle of a word does not fire: a password typed by hand that holds
+/// one after other characters is left alone.
+#[test]
+fn a_password_abbreviation_inside_a_word_does_not_fire() {
+    let env = FakeEnv::default();
+    let mut engine = Engine::new(with_password("bank"));
+    engine.handle(Event::SecureState(SecureState::Secure), &env);
+    assert!(type_str(&mut engine, &env, "mybank ").is_empty());
+}

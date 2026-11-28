@@ -444,14 +444,29 @@ fn password_hits(passwords: &[PasswordView], query: &str) -> Vec<PaletteHit> {
         .filter_map(|p| {
             let label = p.label.to_lowercase();
             // Lower-casing can change lengths; a label it changes is matched without ranges.
-            let at = label.find(&needle)?;
-            Some((at != 0, p, at))
+            match label.find(&needle) {
+                Some(at) => Some((at != 0, p, at)),
+                // Its abbreviation, as the user types it in the field, finds it too.
+                None => {
+                    p.abbreviation
+                        .to_lowercase()
+                        .contains(&needle)
+                        .then_some((true, p, usize::MAX))
+                }
+            }
         })
         .collect();
     found.sort_by(|a, b| (a.0, &a.1.label).cmp(&(b.0, &b.1.label)));
     found
         .into_iter()
         .map(|(_, p, at)| {
+            if at == usize::MAX {
+                return PaletteHit {
+                    row: password_row(p),
+                    field: Some("abbreviation".to_owned()),
+                    ranges: Vec::new(),
+                };
+            }
             let ranges = if p.label.len() == p.label.to_lowercase().len()
                 && p.label.is_char_boundary(at)
                 && p.label.is_char_boundary(at + needle.len())
@@ -474,7 +489,7 @@ fn password_hits(passwords: &[PasswordView], query: &str) -> Vec<PaletteHit> {
 fn password_row(p: &PasswordView) -> PaletteRow {
     PaletteRow {
         id: p.id.clone(),
-        abbreviation: String::new(),
+        abbreviation: p.abbreviation.clone(),
         label: p.label.clone(),
         folder: String::new(),
         first_line: PASSWORD_DOTS.to_owned(),
@@ -508,6 +523,7 @@ mod tests {
         PasswordView {
             id: id.to_owned(),
             label: label.to_owned(),
+            abbreviation: String::new(),
             any_field: false,
             updated_at: 0,
         }

@@ -11,8 +11,10 @@ what leaves your computer, and what Iamb cannot protect you from.
   or page file, and overwrites that memory with zeros when it is no longer needed. If the system
   refuses the request, Iamb writes a warning to its log and keeps working. A few short-lived
   copies of the key being handled can remain in ordinary memory until later work overwrites them.
-- In password fields and in apps you have excluded, Iamb does not expand and does not match what
-  you type. Each key still passes through the same memory for an instant, and is then dropped
+- In password fields and in apps you have excluded, Iamb does not expand snippets and does not
+  match what you type. The one exception: once a saved password has an abbreviation, Iamb keeps
+  the last keys typed in a password field in memory to recognise it (see
+  [Passwords](passwords.md#what-iamb-reads-in-password-fields)). Each key still passes through the same memory for an instant, and is then dropped
   without being stored. See [Exclusions](exclusions.md).
 - The background part of Iamb that reads your keys has no network code. Automatic checks in the
   project's build pipeline look for it.

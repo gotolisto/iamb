@@ -9,9 +9,10 @@ import type { SectionProps } from "./section";
 /** The words of the Passwords section (ADR-0032). */
 export const PASSWORD_COPY = {
   intro:
-    "Iamb can type a password for you. Open the search palette in a password field, find the password by its name and press Enter. Iamb types it key by key, never through the clipboard.",
+    "Give a password an abbreviation, such as ;bank. Click into a password field, type the abbreviation and a space: Iamb removes it and types the password, key by key, never through the clipboard. You can also find a password by its name in search.",
+  why: "Snippets never expand in password fields; passwords saved here do. Only their abbreviations are recognised there.",
   where:
-    "Each password is kept in your system’s password store (Credential Manager on Windows, the Keychain on macOS). It is never synced, exported or shown, and Iamb cannot show it to you again.",
+    "Each password is kept in your system’s password store (Credential Manager on Windows, the Keychain on macOS), not in your library. It is never synced, exported or shown, and Iamb cannot show it to you again.",
   web: "Iamb cannot tell which website a browser shows, so it cannot warn you about a fake sign-in page. For websites, a password manager is safer.",
   empty: "No passwords yet.",
   add: "Add password…",
@@ -26,6 +27,12 @@ export const PASSWORD_COPY = {
   editTitle: (label: string) => `Change “${label}”`,
   name: "Name",
   namePlaceholder: "For example: Bank sign-in",
+  abbreviation: "Abbreviation",
+  abbreviationPlaceholder: "For example: ;bank",
+  abbreviationHelp:
+    "Type it in a password field, then a space, to have the password typed. Start it with a sign such as ; so that a password you type yourself does not set it off.",
+  noAbbreviation: "no abbreviation",
+  conflict: "Another password has this abbreviation.",
   value: "Password",
   valueKeep: "Leave empty to keep the saved password.",
   show: "Show",
@@ -39,6 +46,7 @@ export const PASSWORD_COPY = {
 } as const;
 
 function failureText(e: unknown): string {
+  if (isCommandError(e) && e.code === "conflict") return PASSWORD_COPY.conflict;
   return isCommandError(e) && e.code === "invalid" && e.message ? e.message : PASSWORD_COPY.failed;
 }
 
@@ -64,6 +72,7 @@ export function PasswordsSection({ env, mac, offline }: SectionProps) {
   return (
     <>
       <p className="help">{PASSWORD_COPY.intro}</p>
+      <p className="help">{PASSWORD_COPY.why}</p>
       <p className="help">{PASSWORD_COPY.where}</p>
       <p className="help">{PASSWORD_COPY.web}</p>
       {error && (
@@ -86,7 +95,8 @@ export function PasswordsSection({ env, mac, offline }: SectionProps) {
               <div className="st-text">
                 <span className="label">{p.label}</span>
                 <span className="help">
-                  •••••••• · {p.anyField ? PASSWORD_COPY.anywhere : PASSWORD_COPY.passwordsOnly}
+                  {p.abbreviation ? <code>{p.abbreviation}</code> : PASSWORD_COPY.noAbbreviation} · •••••••• ·{" "}
+                  {p.anyField ? PASSWORD_COPY.anywhere : PASSWORD_COPY.passwordsOnly}
                 </span>
               </div>
               <div className="st-control">
@@ -152,10 +162,17 @@ function PasswordDialog({
   entry: PasswordEntry | null;
   mac: boolean;
   onCancel: () => void;
-  onSave: (draft: { id?: string; label: string; anyField: boolean; value?: string }) => Promise<void>;
+  onSave: (draft: {
+    id?: string;
+    label: string;
+    abbreviation: string;
+    anyField: boolean;
+    value?: string;
+  }) => Promise<void>;
 }) {
   const id = useId();
   const [label, setLabel] = useState(entry?.label ?? "");
+  const [abbreviation, setAbbreviation] = useState(entry?.abbreviation ?? "");
   const [value, setValue] = useState("");
   const [anyField, setAnyField] = useState(entry?.anyField ?? false);
   const [shown, setShown] = useState(false);
@@ -169,6 +186,7 @@ function PasswordDialog({
     onSave({
       ...(entry ? { id: entry.id } : {}),
       label: label.trim(),
+      abbreviation: abbreviation.trim(),
       anyField,
       ...(value !== "" ? { value } : {}),
     }).then(
@@ -218,6 +236,23 @@ function PasswordDialog({
           value={label}
           onChange={(e) => setLabel(e.target.value)}
         />
+        <label className="label" htmlFor={`${id}-abbr`}>
+          {PASSWORD_COPY.abbreviation}
+        </label>
+        <input
+          id={`${id}-abbr`}
+          className="input"
+          maxLength={64}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder={PASSWORD_COPY.abbreviationPlaceholder}
+          aria-describedby={`${id}-abbr-help`}
+          value={abbreviation}
+          onChange={(e) => setAbbreviation(e.target.value)}
+        />
+        <span className="help" id={`${id}-abbr-help`}>
+          {PASSWORD_COPY.abbreviationHelp}
+        </span>
         <label className="label" htmlFor={`${id}-value`}>
           {PASSWORD_COPY.value}
         </label>

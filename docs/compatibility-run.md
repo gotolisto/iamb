@@ -132,6 +132,9 @@ By hand, with `probe.html` open in Chrome or Edge. First add a password under **
 Passwords**, named `Probe`, with a value that has a space, a symbol and an accented letter
 (`p@ss wörd!`), **Any field** off.
 
+0. Give `Probe` the abbreviation `;probe`. Click into the page's password field and type `;probe`
+   and a space. Pass: the field holds exactly ten dots and **Show password** shows `p@ss wörd!`.
+   Type `;probe ` in the `<textarea>`: it stays as typed.
 1. Click into the page's password field, open the palette, type `probe` and press Enter. Pass: the
    field holds exactly ten dots; **Show password** in the browser (or the eye icon) shows
    `p@ss wörd!`; the clipboard is what it was before (paste into Notepad).

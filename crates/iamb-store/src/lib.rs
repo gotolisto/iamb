@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use iamb_core::model::Abbreviation;
 use iamb_core::model::{
     Attachment, Folder, FolderShare, Id, Membership, Profile, Snippet, SnippetAttachment,
     SnippetTag, SyncMeta, Tag, Timestamp,
@@ -873,7 +874,7 @@ impl Store {
     /// `SQLite` errors.
     pub fn list_passwords(&self) -> Result<Vec<Password>, StoreError> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT id, label, any_field, created_at, updated_at FROM password
+            "SELECT id, label, any_field, created_at, updated_at, abbreviation FROM password
              ORDER BY label COLLATE NOCASE, id",
         )?;
         let rows = stmt.query_map([], password_row)?;
@@ -889,7 +890,8 @@ impl Store {
         Ok(self
             .conn
             .prepare_cached(
-                "SELECT id, label, any_field, created_at, updated_at FROM password WHERE id = ?1",
+                "SELECT id, label, any_field, created_at, updated_at, abbreviation FROM password
+                 WHERE id = ?1",
             )?
             .query_row([id.as_bytes()], password_row)
             .optional()?)
@@ -901,23 +903,43 @@ impl Store {
     /// # Errors
     ///
     /// [`StoreError::InvalidData`] for a label that breaks the rules of
-    /// [`iamb_core::password::check_label`]; `SQLite` errors.
+    /// [`iamb_core::password::check_label`]; [`StoreError::AbbreviationConflict`] when another
+    /// password's abbreviation folds to the same key; `SQLite` errors.
     pub fn put_password(&mut self, password: &Password) -> Result<(), StoreError> {
         iamb_core::password::check_label(&password.label)
             .map_err(|e| StoreError::InvalidData(e.to_string()))?;
+        if let Some(abbreviation) = &password.abbreviation {
+            let key = abbreviation.fold_key();
+            let taken: Option<Id> = self
+                .conn
+                .prepare_cached("SELECT id FROM password WHERE abbreviation_key = ?1 AND id != ?2")?
+                .query_row(params![key, password.id.as_bytes()], |r| id_at(r, 0))
+                .optional()?;
+            if let Some(existing) = taken {
+                return Err(StoreError::AbbreviationConflict { key, existing });
+            }
+        }
         self.conn
             .prepare_cached(
-                "INSERT INTO password (id, label, any_field, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
+                "INSERT INTO password (id, label, any_field, created_at, updated_at, abbreviation,
+                                       abbreviation_key)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
                  ON CONFLICT (id) DO UPDATE SET label = excluded.label,
-                     any_field = excluded.any_field, updated_at = excluded.updated_at",
+                     any_field = excluded.any_field, updated_at = excluded.updated_at,
+                     abbreviation = excluded.abbreviation,
+                     abbreviation_key = excluded.abbreviation_key",
             )?
             .execute(params![
                 password.id.as_bytes(),
                 password.label,
                 password.any_field,
                 password.created_at.0,
-                password.updated_at.0
+                password.updated_at.0,
+                password
+                    .abbreviation
+                    .as_ref()
+                    .map(|a| a.as_str().to_owned()),
+                password.abbreviation.as_ref().map(Abbreviation::fold_key),
             ])?;
         Ok(())
     }
@@ -990,6 +1012,18 @@ fn password_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Password> {
         any_field: r.get(2)?,
         created_at: ts_at(r, 3)?,
         updated_at: ts_at(r, 4)?,
+        abbreviation: r
+            .get::<_, Option<String>>(5)?
+            .map(|a| {
+                Abbreviation::new(&a).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        5,
+                        rusqlite::types::Type::Text,
+                        e.to_string().into(),
+                    )
+                })
+            })
+            .transpose()?,
     })
 }
 

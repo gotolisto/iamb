@@ -412,8 +412,15 @@ export function createFake(options: FakeOptions = {}) {
       const old = draft.id === undefined ? undefined : passwords.get(draft.id);
       if (draft.id !== undefined && !old) return fail("not_found", "no such password");
       if (!old && !draft.value) return fail("invalid", "the password is empty");
+      const abbreviation = draft.abbreviation.trim();
+      if (abbreviation.length > 64) return fail("invalid", "an abbreviation has at most 64 characters");
+      for (const [otherId, p] of passwords) {
+        if (abbreviation !== "" && otherId !== draft.id && p.entry.abbreviation.toLowerCase() === abbreviation.toLowerCase()) {
+          return fail("conflict", "another password has this abbreviation");
+        }
+      }
       const id = draft.id ?? `p-${++passwordSeq}`;
-      const entry = { id, label: draft.label, anyField: draft.anyField, updatedAt: passwordSeq };
+      const entry = { id, label: draft.label, abbreviation, anyField: draft.anyField, updatedAt: passwordSeq };
       passwords.set(id, { entry, value: draft.value ?? old?.value ?? "" });
       return { ...entry };
     },

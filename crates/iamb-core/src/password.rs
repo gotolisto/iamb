@@ -9,7 +9,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Id, Timestamp};
+use crate::model::{Abbreviation, Id, Timestamp};
 
 /// The longest label, in Unicode scalar values.
 pub const LABEL_MAX_CHARS: usize = 100;
@@ -24,6 +24,10 @@ pub struct Password {
     pub id: Id,
     /// What the palette and the library show, for example "Bank sign-in".
     pub label: String,
+    /// What the user types in a password field, followed by a delimiter, to have the password
+    /// typed there instead (`;bank`). None: the password is picked in the palette only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abbreviation: Option<Abbreviation>,
     /// It may also be typed into a field Iamb sees as ordinary (a terminal's password prompt, a
     /// box a page draws itself). Off: password fields only.
     pub any_field: bool,
@@ -171,6 +175,7 @@ mod tests {
         let p = Password {
             id: Id::from_bytes([1; 16]),
             label: "Bank".into(),
+            abbreviation: Some(Abbreviation::new(";bank").expect("abbreviation")),
             any_field: true,
             created_at: Timestamp(1),
             updated_at: Timestamp(2),

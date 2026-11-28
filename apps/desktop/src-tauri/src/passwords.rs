@@ -31,6 +31,8 @@ pub struct PasswordView {
     pub id: String,
     /// Its label.
     pub label: String,
+    /// What typed in a password field types it; empty for none.
+    pub abbreviation: String,
     /// It may be typed into an ordinary field too.
     pub any_field: bool,
     /// When it last changed, in milliseconds since the epoch.
@@ -42,6 +44,7 @@ impl From<Password> for PasswordView {
         Self {
             id: p.id.to_string(),
             label: p.label,
+            abbreviation: p.abbreviation.map(String::from).unwrap_or_default(),
             any_field: p.any_field,
             updated_at: p.updated_at.0,
         }
@@ -57,6 +60,9 @@ pub struct PasswordDraft {
     pub id: Option<String>,
     /// Its label.
     pub label: String,
+    /// What typed in a password field types it; empty or absent for none.
+    #[serde(default)]
+    pub abbreviation: Option<String>,
     /// It may be typed into an ordinary field too.
     #[serde(default)]
     pub any_field: bool,
@@ -92,6 +98,7 @@ pub fn put_password(draft: PasswordDraft) -> Res<RequestBody> {
     Ok(RequestBody::PutPassword {
         id,
         label: draft.label,
+        abbreviation: draft.abbreviation.filter(|a| !a.trim().is_empty()),
         any_field: draft.any_field,
         value: draft.value.map(Secret::new),
     })
@@ -153,6 +160,7 @@ mod tests {
         let draft = PasswordDraft {
             id: None,
             label: "Bank".into(),
+            abbreviation: Some(";bank".into()),
             any_field: false,
             value: Some("hunter2".into()),
         };
@@ -171,6 +179,7 @@ mod tests {
         let draft = PasswordDraft {
             id: Some("nope".into()),
             label: "Bank".into(),
+            abbreviation: None,
             any_field: false,
             value: None,
         };
@@ -185,6 +194,7 @@ mod tests {
         let view = PasswordView::from(Password {
             id: iamb_core::model::Id::from_bytes([1; 16]),
             label: "Bank".into(),
+            abbreviation: None,
             any_field: true,
             created_at: iamb_core::model::Timestamp(1),
             updated_at: iamb_core::model::Timestamp(2),
@@ -195,6 +205,7 @@ mod tests {
             serde_json::json!({
                 "id": "01010101-0101-0101-0101-010101010101",
                 "label": "Bank",
+                "abbreviation": "",
                 "anyField": true,
                 "updatedAt": 2
             })

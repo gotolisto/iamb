@@ -90,6 +90,17 @@
 //!   can order them. A request that arrives first finds the verdict `OwnWindow` (the form or
 //!   palette still has focus) and is refused at once; its values are still remembered, so
 //!   `ReopenLastForm` works.
+//! # Passwords (ADR-0032)
+//!
+//! In a password field (the verdict `Secure`), while neither paused nor composing, and only when
+//! some password in the snapshot has an abbreviation, keys are stored and matched against the
+//! passwords' abbreviations ([`Snapshot::password_matcher`]) instead of being dropped: snippets
+//! never match there. A match deletes the abbreviation and its delimiter and emits
+//! [`Action::TypePassword`]; the delimiter is not typed again. With no password abbreviation
+//! nothing typed in a password field is stored, as before.
+//!
+//! # Explicit requests (continued)
+//!
 //! - A password request (`PasswordRequest`, ADR-0032) is an explicit request with the opposite
 //!   rule: it runs with the verdict `Secure`, and with `Normal` only when the password allows
 //!   ordinary fields (`any_field`); otherwise it is dropped with
@@ -590,7 +601,8 @@ impl Engine {
     // -----------------------------------------------------------------------------------------
 
     fn on_char(&mut self, ch: char, key: Option<KeyName>, env: &dyn Environment) -> Vec<Action> {
-        if self.is_suspended() {
+        let passwords = self.listens_for_passwords();
+        if self.is_suspended() && !passwords {
             return Vec::new();
         }
         match &mut self.flight {
@@ -603,9 +615,17 @@ impl Engine {
             None => {}
         }
         self.buffer.push(ch);
-        let Some(m) = self.snapshot.matcher().lookup(&self.buffer) else {
+        let matcher = if passwords {
+            self.snapshot.password_matcher()
+        } else {
+            self.snapshot.matcher()
+        };
+        let Some(m) = matcher.lookup(&self.buffer) else {
             return Vec::new();
         };
+        if passwords {
+            return self.type_password(m.snippet, m.backspaces());
+        }
         if self.form.is_some() {
             self.buffer.clear();
             return diagnostic(Diagnostic::new(Reason::FormOpen).with_snippet(m.snippet));
@@ -625,7 +645,7 @@ impl Engine {
     }
 
     fn on_backspace(&mut self) -> Vec<Action> {
-        if self.is_suspended() {
+        if self.is_suspended() && !self.listens_for_passwords() {
             return Vec::new();
         }
         match &mut self.flight {
@@ -652,7 +672,8 @@ impl Engine {
     }
 
     fn on_boundary(&mut self, kind: BoundaryKind, env: &dyn Environment) -> Vec<Action> {
-        if self.is_suspended() {
+        let passwords = self.listens_for_passwords();
+        if self.is_suspended() && !passwords {
             return Vec::new();
         }
         match self.flight {
@@ -667,7 +688,12 @@ impl Engine {
             && !self.snapshot.settings().delimiters.contains(d)
         {
             // Enter and Tab do not expand (ADR-0026); say so when they would have.
-            let missed = self.snapshot.matcher().delimited_at_caret(&self.buffer);
+            let matcher = if passwords {
+                self.snapshot.password_matcher()
+            } else {
+                self.snapshot.matcher()
+            };
+            let missed = matcher.delimited_at_caret(&self.buffer);
             self.buffer.clear();
             return missed.map_or_else(Vec::new, |snippet| {
                 diagnostic(Diagnostic::new(Reason::NotADelimiter).with_snippet(snippet))
@@ -854,7 +880,7 @@ impl Engine {
                 Held::Expand(snippet) => self.on_request(snippet, env),
                 Held::Submit { session, values } => self.submit(&session, &values),
                 Held::Reopen => self.on_reopen(env),
-                Held::Password { id, .. } => self.type_password(id),
+                Held::Password { id, .. } => self.type_password(id, 0),
             }),
         }
         out
@@ -878,10 +904,21 @@ impl Engine {
         }
     }
 
-    /// Emits the expansion that types password `id` (ADR-0032): one `TypePassword`, closed by
-    /// `Expanded`. Nothing is deleted, nothing is counted as saved, and the buffer stays empty
-    /// (a password field stores nothing anyway).
-    fn type_password(&mut self, id: Id) -> Vec<Action> {
+    /// Whether keys typed now are matched against the passwords' abbreviations (ADR-0032): in a
+    /// password field, while not paused or composing, and only when some password has an
+    /// abbreviation. Snippets are never matched there.
+    fn listens_for_passwords(&self) -> bool {
+        self.focus == Focus::Verdict(SecureState::Secure)
+            && !self.composing
+            && !self.paused
+            && self.snapshot.has_password_abbreviations()
+    }
+
+    /// Emits the expansion that types password `id` (ADR-0032): the typed abbreviation and its
+    /// delimiter deleted (`delete` Backspaces; none for a palette pick), one `TypePassword`,
+    /// closed by `Expanded`. The delimiter is not typed again, nothing is counted as saved, and
+    /// the buffer is left empty.
+    fn type_password(&mut self, id: Id, delete: usize) -> Vec<Action> {
         if self.form.is_some() {
             return diagnostic(Diagnostic::new(Reason::FormOpen).with_snippet(id));
         }
@@ -897,14 +934,17 @@ impl Engine {
             typed_after: 0,
             disturbed: false,
         });
-        vec![
-            Action::TypePassword { password: id },
-            Action::Expanded {
-                expansion,
-                snippet: id,
-                chars_saved: 0,
-            },
-        ]
+        let mut out = Vec::with_capacity(3);
+        if delete > 0 {
+            out.push(Action::DeleteBack(delete));
+        }
+        out.push(Action::TypePassword { password: id });
+        out.push(Action::Expanded {
+            expansion,
+            snippet: id,
+            chars_saved: 0,
+        });
+        out
     }
 
     fn on_submitted(

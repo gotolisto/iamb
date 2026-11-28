@@ -94,9 +94,10 @@ app**, then set the choices on the app's row. **Remove** on the row forgets them
 
 ## Passwords
 
-Passwords that Iamb types into password fields from search, kept in your system's password
-store. **Add password…**, **Change…** and **Remove…** manage them; **Any field** lets one be typed
-into fields Iamb does not recognise as password fields. See [Passwords](passwords.md).
+Passwords that Iamb types into password fields when you type their abbreviation there (or pick
+them in search), kept in your system's password store. **Add password…**, **Change…** and
+**Remove…** manage them; **Any field** lets one be picked in search for fields Iamb does not
+recognise as password fields. See [Passwords](passwords.md).
 
 ## Privacy
 

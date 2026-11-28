@@ -41,9 +41,21 @@ fn put(
     any_field: bool,
     value: Option<&str>,
 ) -> Result<Password, Option<ErrorCode>> {
+    put_abbreviated(ui, id, label, None, any_field, value)
+}
+
+fn put_abbreviated(
+    ui: &mut Client,
+    id: Option<Id>,
+    label: &str,
+    abbreviation: Option<&str>,
+    any_field: bool,
+    value: Option<&str>,
+) -> Result<Password, Option<ErrorCode>> {
     match ui.call(RequestBody::PutPassword {
         id,
         label: label.to_owned(),
+        abbreviation: abbreviation.map(str::to_owned),
         any_field,
         value: value.map(|v| Secret::new(v.to_owned())),
     }) {
@@ -260,5 +272,72 @@ fn macos_does_not_type_passwords_yet() {
         })
         .map_err(|e| e.remote_code()),
         Err(Some(ErrorCode::NotImplemented))
+    );
+}
+
+/// ADR-0032: a password's abbreviation typed in a password field types the password there,
+/// as keys; typed in an ordinary field it is left as it is.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_password_abbreviation_types_the_password_in_a_password_field() {
+    let h = start();
+    let mut ui = h.client(Role::Ui);
+    let p =
+        put_abbreviated(&mut ui, None, "Bank", Some(";bank"), false, Some(VALUE)).expect("saved");
+    assert_eq!(
+        p.abbreviation.map(|a| a.as_str().to_owned()).as_deref(),
+        Some(";bank")
+    );
+    h.worker().sync();
+
+    let bank =
+        h.os.open_window(MockWindow::new("org.example.bank", 400).secure());
+    h.os.focus(bank).expect("open");
+    h.worker().sync();
+    let before = h.os.clipboard_history().len();
+    h.os.type_text(";bank ");
+    h.settle();
+    assert_eq!(h.text(bank), VALUE);
+    assert_eq!(
+        h.os.clipboard_history().len(),
+        before,
+        "never through the clipboard"
+    );
+
+    h.os.focus(h.editor).expect("open");
+    h.worker().sync();
+    h.os.type_text(";bank ");
+    h.settle();
+    assert_eq!(
+        h.text(h.editor),
+        ";bank ",
+        "an ordinary field keeps what was typed"
+    );
+}
+
+#[test]
+fn a_password_abbreviation_is_unique_and_checked() {
+    let h = start();
+    let mut ui = h.client(Role::Ui);
+    put_abbreviated(&mut ui, None, "Bank", Some(";bank"), false, Some("a")).expect("saved");
+    assert_eq!(
+        put_abbreviated(&mut ui, None, "Other", Some(";BANK"), false, Some("b")),
+        Err(Some(ErrorCode::Conflict))
+    );
+    assert_eq!(
+        put_abbreviated(
+            &mut ui,
+            None,
+            "Other",
+            Some(&"x".repeat(65)),
+            false,
+            Some("b")
+        ),
+        Err(Some(ErrorCode::Invalid))
+    );
+    assert_eq!(
+        list(&mut ui).len(),
+        1,
+        "nothing written for a refused password"
     );
 }

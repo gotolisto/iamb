@@ -662,7 +662,7 @@ left at the cargo name). On Linux the endpoint names no executable and the role 
 | Forms | `FormAck(session)`, `FormSubmit(session, values)`, `FormCancel(session)`, `ReopenLastForm(focus?)`, `PanelFocus(panel, shown)`, `TypePassword(id, focus)` (ADR-0032) | `FormRequested(session, spec, focus, last_values)` |
 | Templates | `ParseTemplate(source)`, `RenderPreview(source, values, rich)` | — |
 | Diagnostics | `RecentDiagnostics` | `DiagnosticAdded` |
-| Settings | `GetSettings`, `PutSetting`, `ListExclusions`, `PutExclusion`, `ResetUsage`, `ListPasswords`, `PutPassword(id?, label, any_field, value?)`, `DeletePassword(id)` (ADR-0032) | `SettingsChanged` |
+| Settings | `GetSettings`, `PutSetting`, `ListExclusions`, `PutExclusion`, `ResetUsage`, `ListPasswords`, `PutPassword(id?, label, abbreviation?, any_field, value?)`, `DeletePassword(id)` (ADR-0032) | `SettingsChanged` |
 | Sync | `OutboxRead(limit)`, `OutboxAck(results)`, `ApplyRemote(batch, position, mode)`, `PurgeFolder(id, except)`, `AttachmentAvailable(profile, sha256)`, `MissingAttachments`, `SetSyncStatus`, `SetEntitlements`; added by the sync design (task 4.1, built in task 4.4): `SyncState`, `Adopt`, `AdoptMerge`, `ReconcileBegin`, `ReconcileEnd`, `SetAccess`, `SetKnownUsers`, `PutShare`, `DeleteShare`, `SetBlocked`, `SignedOut`, `AttachmentsToUpload`, `UploadedAttachment`, `NoteAccessRemoval`, `AccessRemovals` | `OutboxChanged` |
 
 Names across the layers: the engine action `ShowForm` becomes the event `FormRequested`; the
@@ -787,7 +787,7 @@ Device-local tables, never synced:
 | `setting` | Delimiters, hotkeys, date and time formats, locale, pause state, start at login, per-app injection overrides (`injection_overrides`, ADR-0025) |
 | `app_exclusion` | Apps where Iamb does not expand or buffer |
 | `approval` | Per snippet received from someone else: the revision the user approved (§8) |
-| `password` | Passwords (ADR-0032): id, label, whether it may be typed into an ordinary field. Never synced or exported; the value is an entry of the system's secret store (Credential Manager, Keychain) named after the id, never in this database |
+| `password` | Passwords (ADR-0032): id, label, optional abbreviation (unique among passwords), whether it may be typed into an ordinary field. Never synced or exported; the value is an entry of the system's secret store (Credential Manager, Keychain) named after the id, never in this database |
 | `outbox` | Pending local changes for the sync agent, in order, each with the revision it was based on |
 | `sync_state` | The user's position in the server's change feed |
 | `entitlement` | The plan features last reported by the sync agent |
@@ -885,7 +885,9 @@ These hold for every phase and are what the Phase 2 privacy review checks
    means a question that got no answer, not "nothing to inspect": what the platform layers
    cannot see (a password prompt in a terminal, a field nobody describes, some input methods)
    counts as an ordinary field, and the remedy is the exclusion list or the pause. Those limits
-   are listed under "Detection limits" below.
+   are listed under "Detection limits" below. One exception (ADR-0032): while some saved
+   password has an abbreviation, a secure field stores keys in the buffer like any field, and
+   matches them against the passwords' abbreviations only; snippets never match there.
 8. Content that Iamb puts on the clipboard to paste is marked so that clipboard history and cloud
    clipboard services skip it, and the previous clipboard content is restored afterwards. On
    Windows that is three formats on every write and restore; on macOS the nspasteboard.org
@@ -922,9 +924,10 @@ These hold for every phase and are what the Phase 2 privacy review checks
 11. Passwords (ADR-0032) are values in the system's secret store (the Credential Manager on
    Windows, the Keychain on macOS), never in `library.db`, a log, an IPC answer, a sync row or
    an export. A value crosses the UI host once, in `PutPassword` ([`Secret`]), and the service
-   reads it only to type it: as keys, never through the clipboard, and only from a palette pick
-   (`TypePassword`) into a field whose verdict is `Secure`, or `Normal` for a password that
-   allows any field, and not on macOS yet (ADR-0032 decision 8). A held password is cancelled by
+   reads it only to type it: as keys, never through the clipboard, either when its abbreviation
+   is typed in a field whose verdict is `Secure` (rule 7) or from a palette pick
+   (`TypePassword`) into such a field, or `Normal` for a password that allows any field; not on
+   macOS yet (ADR-0032 decision 8). A held password is cancelled by
    any focus change after its window is known. The copies the service owns (the injection
    request, the request's value) are overwritten after use (`iamb_core::password::wipe`); the
    IPC frame's buffer, the OS injector's input buffers and the secret store's own copies are not
