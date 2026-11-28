@@ -110,8 +110,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor};
 use windows_sys::core::BSTR;
 use windows_sys::core::GUID;
 
-use super::classify::{Detail, Framework, Observation, control_kind, look_inside};
-use super::inspect::{LATE_CALL_LIMIT, Probe, ProbeSource, Probed};
+use super::classify::{ControlKind, Detail, Framework, Observation, control_kind, look_inside};
+use super::inspect::{Inside, LATE_CALL_LIMIT, Probe, ProbeSource, Probed};
 use super::os::real_class;
 
 /// The class of the automation object that lets the client set its waits
@@ -724,32 +724,34 @@ impl Session {
     /// and how long that call took.
     fn probe(&self) -> Probed {
         let started = Instant::now();
-        let answered = |observation| Probed {
+        let answered = |observation, inside| Probed {
             observation,
             chosen: Instant::now(),
             took: started.elapsed(),
+            inside,
         };
         let (Some(automation), Some(request)) = (&self.automation, &self.request) else {
-            return answered(Observation::Failed);
+            return answered(Observation::Failed, None);
         };
         // The one call: the element and its properties are chosen together, here.
         let element = automation.focused_element(request);
-        let observation = match element {
+        match element {
             Ok(Some(element)) => {
                 let observation = element.observation();
-                self.inside(automation, request, &element, observation, started)
-                    .unwrap_or(observation)
+                let (inner, inside) =
+                    self.inside(automation, request, &element, observation, started);
+                answered(inner.unwrap_or(observation), inside)
             }
-            Ok(None) => Observation::NoElement,
-            Err(()) => Observation::Failed,
-        };
-        answered(observation)
+            Ok(None) => answered(Observation::NoElement, None),
+            Err(()) => answered(Observation::Failed, None),
+        }
     }
 
     /// What the element with the keyboard focus inside the window in front says, when the
     /// focused `element` is a browser engine's window that says it does not have the focus
-    /// (module docs, "Looking inside"). `None`: nothing to look inside, nothing found, or only
-    /// containers; the first answer stays.
+    /// (module docs, "Looking inside"), and how the search went (`None`: not tried). No
+    /// observation: nothing to look inside, nothing found, or not known which element; the
+    /// first answer stays.
     fn inside(
         &self,
         automation: &Automation,
@@ -757,43 +759,67 @@ impl Session {
         element: &Element,
         observation: Observation,
         started: Instant,
-    ) -> Option<Observation> {
-        let window = element.native_window().ok().filter(|&window| window != 0)?;
-        let window = usize::try_from(window).ok()? as HWND;
+    ) -> (Option<Observation>, Option<Inside>) {
+        let stop = |inside| (None, Some(inside));
+        let Some(window) = element
+            .native_window()
+            .ok()
+            .filter(|&window| window != 0)
+            .and_then(|window| usize::try_from(window).ok())
+        else {
+            // Said only for an answer that would have been looked inside in an engine's window.
+            if look_inside(ControlKind::WebEngine, observation) {
+                return stop(Inside::NoWindow);
+            }
+            return (None, None);
+        };
+        let window = window as HWND;
         // The class tells a browser engine's window (`classify::control_kind`); the style
         // only matters for the system's edit controls.
         if !look_inside(control_kind(&real_class(window), 0), observation) {
-            return None;
+            return (None, None);
         }
-        let focus = self.focus.as_ref()?;
+        let Some(focus) = self.focus.as_ref() else {
+            return stop(Inside::NoCondition);
+        };
         // SAFETY: reads what the system keeps about the window; a stale handle gives null.
         let root = unsafe { GetAncestor(window, GA_ROOT) };
         if root.is_null() {
-            return None;
+            return stop(Inside::NoRoot);
         }
         let out_of_time = || started.elapsed() >= LATE_CALL_LIMIT;
         if out_of_time() {
-            return None;
+            return stop(Inside::OutOfTime(1));
         }
-        let mut container = automation.window_element(root, request).ok()??;
+        let Ok(Some(mut container)) = automation.window_element(root, request) else {
+            return stop(Inside::NoRoot);
+        };
         let mut deepest = None;
-        for _ in 0..MAX_LOOKS_INSIDE {
+        for search in 1..=MAX_LOOKS_INSIDE {
+            // At most four searches: the count fits.
+            let n = u8::try_from(search).unwrap_or(u8::MAX);
             if out_of_time() {
-                return None;
+                return stop(Inside::OutOfTime(n));
             }
-            let Some(found) = container.find_first(focus, request).ok()? else {
+            let Ok(found) = container.find_first(focus, request) else {
+                return stop(Inside::SearchFailed(n));
+            };
+            let Some(found) = found else {
                 // Nothing deeper has the focus: the deepest found is the answer.
-                return deepest.map(found_inside);
+                return match deepest {
+                    Some(seen) => (Some(found_inside(seen)), Some(Inside::Found(n - 1))),
+                    None => stop(Inside::NothingFocused(n)),
+                };
             };
             let seen = found.observation();
             if matches!(seen, Observation::Element { password: true, .. }) {
-                return Some(found_inside(seen));
+                return (Some(found_inside(seen)), Some(Inside::Found(n)));
             }
             deepest = Some(seen);
             container = found;
         }
         // Still something deeper: not known which element has the focus.
-        None
+        stop(Inside::TooDeep)
     }
 }
 
