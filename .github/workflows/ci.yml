@@ -36,24 +36,23 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --exclude iamb-desktop --all-targets --locked -- -D warnings
-      # The OS crates are empty on Linux. Type-check and lint them for their own targets here
-      # (no SDK needed), so a mistake shows in this job before the Windows and macOS legs of
-      # `test` have finished building.
-      - name: Install Windows and macOS targets
-        run: rustup target add x86_64-pc-windows-msvc aarch64-apple-darwin
+      # The OS crates are empty on Linux. Type-check and lint the Windows crate for its own
+      # target here (no SDK needed), so a mistake shows in this job before the Windows leg of
+      # `test` has finished building.
+      # macOS is paused until the Windows version is stable: its cross-target lint is off. To
+      # bring it back, add `aarch64-apple-darwin` to the `rustup target add` line and restore the
+      # `iamb-platform-macos` clippy commands removed from this job (see git history).
+      - name: Install Windows target
+        run: rustup target add x86_64-pc-windows-msvc
       - name: Clippy (Windows code, cross-target)
         run: cargo clippy -p iamb-platform-windows -p iamb-ipc --target x86_64-pc-windows-msvc --all-targets --locked -- -D warnings
-      - name: Clippy (macOS code, cross-target)
-        run: cargo clippy -p iamb-platform-macos -p iamb-ipc --target aarch64-apple-darwin --all-targets --locked -- -D warnings
       # The probe window of the latency measurement (docs/test-strategy.md §6) is behind the
       # `probe` feature, off by default, so the steps above do not see it.
       - name: Clippy (probe window)
         run: |
           cargo clippy -p iamb-testkit --features probe --all-targets --locked -- -D warnings
           cargo clippy -p iamb-platform-windows --features probe --target x86_64-pc-windows-msvc --all-targets --locked -- -D warnings
-          cargo clippy -p iamb-platform-macos --features probe --target aarch64-apple-darwin --all-targets --locked -- -D warnings
           cargo clippy -p iamb-testkit --no-default-features --features probe --lib --bins --target x86_64-pc-windows-msvc --locked -- -D warnings
-          cargo clippy -p iamb-testkit --no-default-features --features probe --lib --bins --target aarch64-apple-darwin --locked -- -D warnings
       - name: Banned terms
         run: cargo xtask banned-terms
       - name: Template spec examples
@@ -73,7 +72,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Linux and macOS are paused until the Windows version is stable. To bring them back,
+        # add `ubuntu-latest` and `macos-latest`; the steps for them below are kept as they were.
+        # While Linux is off, the sync-agent model test below does not run.
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain from rust-toolchain.toml
@@ -157,7 +159,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Linux and macOS are paused until the Windows version is stable (see `test`). While
+        # Linux is off, its paste-fidelity and keyboard-only browser runs and the gated
+        # cold-open, fill-in and palette timings below do not run; Windows only reports them.
+        os: [windows-latest]
     defaults:
       run:
         shell: bash
