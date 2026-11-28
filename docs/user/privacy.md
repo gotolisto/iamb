@@ -30,7 +30,9 @@ password.
 | Logs and local crash reports | A `logs` folder beside the library | The same |
 
 Because the library holds your snippet text, do not put secrets in a snippet that you would not want
-on this computer's disk.
+on this computer's disk. Passwords you save under **Settings › Passwords** are not in the library:
+they are kept in your system's password store (Credential Manager or Keychain), never synced or
+exported. See [Passwords](passwords.md).
 
 The logs record what Iamb did, such as which message was handled and how long it took. They never
 record what you typed, what you filled into a form, or your clipboard.

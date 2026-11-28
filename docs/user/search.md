@@ -47,7 +47,8 @@ that label.
 Pressing the search shortcut again also closes it.
 
 If Iamb cannot insert the snippet, for example because the field is a password field, it shows a
-short notice and types nothing. See [Fill-in forms](forms.md#when-iamb-cannot-type).
+short notice and types nothing. A password you saved in Iamb is the one thing it types into a
+password field: see [Passwords](passwords.md). See [Fill-in forms](forms.md#when-iamb-cannot-type).
 
 ## Related
 

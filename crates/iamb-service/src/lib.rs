@@ -30,6 +30,7 @@ pub mod platform;
 pub mod rich;
 pub mod supervisor;
 pub mod templates;
+pub mod vault;
 pub mod worker;
 
 /// The build version.

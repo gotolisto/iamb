@@ -207,6 +207,8 @@ pub fn apply(typed: &str, actions: &[WireAction]) -> Outcome {
             WireAction::MoveCaretBack { n } => caret = caret.saturating_sub(*n),
             WireAction::Expanded { .. } => out.expansions += 1,
             WireAction::Diagnostic { diagnostic } => out.diagnostics.push(diagnostic.code.clone()),
+            // A password's value is never in an action; a dry run shows only that one is typed.
+            WireAction::TypePassword { .. } => insert(&mut field, &mut caret, "<password>"),
             WireAction::Wait { .. } | WireAction::ShowForm { .. } => {}
         }
         if let Some(line) = describe(action) {
@@ -238,6 +240,7 @@ pub fn describe(action: &WireAction) -> Option<String> {
         }
         WireAction::MoveCaretBack { n } => format!("move-caret-back {n}"),
         WireAction::Wait { ms } => format!("wait {ms}"),
+        WireAction::TypePassword { password } => format!("type-password {password}"),
         WireAction::ShowForm { fields, .. } => {
             let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
             format!("show-form {}", names.join(", "))

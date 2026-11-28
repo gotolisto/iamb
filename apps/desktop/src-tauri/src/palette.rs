@@ -192,6 +192,8 @@ impl std::fmt::Debug for LibraryRequest {
 pub enum Pick {
     /// Type the snippet where the cursor was (`ExpandSnippet`).
     Insert(Id),
+    /// Type the password where the cursor was (`TypePassword`, ADR-0032).
+    Password(Id),
     /// Open the last form again, pre-filled (`ReopenLastForm`).
     FillAgain,
     /// Hand something to the library window.
@@ -843,6 +845,10 @@ impl Flow {
                 id,
                 focus: open.token.map(FocusRef::from),
             },
+            Pick::Password(id) => RequestBody::TypePassword {
+                id,
+                focus: open.token.map(FocusRef::from),
+            },
             Pick::FillAgain => RequestBody::ReopenLastForm {
                 focus: open.token.map(FocusRef::from),
             },
@@ -865,7 +871,7 @@ impl Flow {
             ));
         }
         match &request {
-            RequestBody::ExpandSnippet { id, .. } => {
+            RequestBody::ExpandSnippet { id, .. } | RequestBody::TypePassword { id, .. } => {
                 (self.cfg.on_request)(crate::notice::Asked::Insert, Some(*id));
             }
             _ => (self.cfg.on_request)(crate::notice::Asked::Reopen, None),

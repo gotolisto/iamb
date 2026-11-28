@@ -20,6 +20,13 @@
 //! | `palette_search` | `Search` | [`PaletteResults`] |
 //! | `palette_recent` | `RecentSnippets` | [`PaletteResults`] |
 //! | `palette_preview` | `GetSnippet`, `RenderPreview` | [`PreviewView`] |
+//!
+//! # Passwords (ADR-0032)
+//!
+//! The list also holds the passwords, without values (`ListPasswords`). A query matches a
+//! password by its label only, here and not in the service: its hits follow the snippets', as
+//! rows of kind `password` with no abbreviation, no folder and dots for a first line. Its
+//! preview is the dots; nothing asks the service for a value, which no answer holds anyway.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -30,6 +37,7 @@ use serde::Serialize;
 use crate::bridge::{Bridge, command};
 use crate::contract::{CommandError, parse_id};
 use crate::library::{self, FolderView, PAGE_LIMIT, SummaryView};
+use crate::passwords::PasswordView;
 use crate::template::{self, PreviewView};
 
 /// How many hits one query asks for (flow 5, step 2).
@@ -49,7 +57,14 @@ pub const REQUESTS: &[&str] = &[
     "list_pending_reviews",
     "get_snippet",
     "render_preview",
+    "list_passwords",
 ];
+
+/// What a password's row and preview show in place of its value.
+pub const PASSWORD_DOTS: &str = "••••••••";
+
+/// The kind of a password's row.
+pub const PASSWORD_KIND: &str = "password";
 
 type Res<T> = Result<T, CommandError>;
 
@@ -126,6 +141,8 @@ struct Loaded {
     tags: HashMap<String, String>,
     /// Snippets with a revision waiting for review.
     pending: HashSet<String>,
+    /// The passwords, by label.
+    passwords: Vec<PasswordView>,
 }
 
 /// The folders' names, each with the names of its parents.
@@ -208,12 +225,19 @@ impl PaletteData {
             }
             _ => HashSet::new(),
         };
+        // A service without passwords (`unknown_request`) only leaves them out.
+        let passwords = match crate::passwords::list(bridge) {
+            Ok(passwords) => passwords,
+            Err(e) if e.code == "unknown_request" => Vec::new(),
+            Err(e) => return Err(e),
+        };
         Ok(Loaded {
             total,
             rows,
             folders: folder_paths(&folders.folders),
             tags: tags.into_iter().map(|t| (t.id, t.name)).collect(),
             pending,
+            passwords,
         })
     }
 
@@ -326,8 +350,20 @@ impl PaletteData {
                 .as_ref()
                 .and_then(|l| Self::hits_of(l, &hits, false).map(|h| (l.total, h)))
         };
-        let (total, hits) = rows.unwrap_or_default();
+        let (total, mut hits) = rows.unwrap_or_default();
+        if let Some(loaded) = &self.lock().loaded {
+            hits.extend(password_hits(&loaded.passwords, query));
+        }
         Ok(PaletteResults { total, hits })
+    }
+
+    /// Whether `id` is a password's (a pick of it types the password).
+    #[must_use]
+    pub fn is_password(&self, id: &str) -> bool {
+        self.lock()
+            .loaded
+            .as_ref()
+            .is_some_and(|l| l.passwords.iter().any(|p| p.id == id))
     }
 
     /// The snippets used most recently on this computer, newest first, for the palette with
@@ -385,6 +421,9 @@ impl PaletteData {
     ///
     /// The calls' errors (`not_found` for a snippet that is gone).
     pub fn preview(&self, bridge: &Bridge, id: &str) -> Res<PreviewView> {
+        if self.is_password(id) {
+            return Ok(password_preview());
+        }
         let snippet = library::snippet(bridge, id)?;
         let _ = parse_id(id)?;
         // A formatted snippet is rendered as one: the strip shows its text, not its Markdown.
@@ -393,9 +432,120 @@ impl PaletteData {
     }
 }
 
+/// The rows of the passwords whose label holds `query` (without regard to case), best first:
+/// a label that starts with it, then one that holds it, each by label.
+fn password_hits(passwords: &[PasswordView], query: &str) -> Vec<PaletteHit> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<(bool, &PasswordView, usize)> = passwords
+        .iter()
+        .filter_map(|p| {
+            let label = p.label.to_lowercase();
+            // Lower-casing can change lengths; a label it changes is matched without ranges.
+            let at = label.find(&needle)?;
+            Some((at != 0, p, at))
+        })
+        .collect();
+    found.sort_by(|a, b| (a.0, &a.1.label).cmp(&(b.0, &b.1.label)));
+    found
+        .into_iter()
+        .map(|(_, p, at)| {
+            let ranges = if p.label.len() == p.label.to_lowercase().len()
+                && p.label.is_char_boundary(at)
+                && p.label.is_char_boundary(at + needle.len())
+            {
+                let start = p.label[..at].encode_utf16().count();
+                let len = p.label[at..at + needle.len()].encode_utf16().count();
+                vec![[start, start + len]]
+            } else {
+                Vec::new()
+            };
+            PaletteHit {
+                row: password_row(p),
+                field: Some("label".to_owned()),
+                ranges,
+            }
+        })
+        .collect()
+}
+
+fn password_row(p: &PasswordView) -> PaletteRow {
+    PaletteRow {
+        id: p.id.clone(),
+        abbreviation: String::new(),
+        label: p.label.clone(),
+        folder: String::new(),
+        first_line: PASSWORD_DOTS.to_owned(),
+        kind: PASSWORD_KIND.to_owned(),
+        enabled: true,
+        broken: None,
+        has_fields: false,
+        needs_review: false,
+        tags: Vec::new(),
+    }
+}
+
+fn password_preview() -> PreviewView {
+    PreviewView {
+        parts: vec![crate::template::PartView::Text {
+            text: PASSWORD_DOTS.to_owned(),
+            blanks: Vec::new(),
+            clipboard: Vec::new(),
+        }],
+        cursor: None,
+        fields: Vec::new(),
+        error: None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn password(id: &str, label: &str) -> PasswordView {
+        PasswordView {
+            id: id.to_owned(),
+            label: label.to_owned(),
+            any_field: false,
+            updated_at: 0,
+        }
+    }
+
+    #[test]
+    fn a_password_matches_by_its_label_and_shows_no_value() {
+        let list = [
+            password("a", "My bank"),
+            password("b", "Bank card PIN"),
+            password("c", "Mail"),
+        ];
+        let hits = password_hits(&list, "BANK");
+        let labels: Vec<&str> = hits.iter().map(|h| h.row.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            ["Bank card PIN", "My bank"],
+            "a label that starts with it first"
+        );
+        assert_eq!(hits[1].ranges, [[3, 7]]);
+        assert!(hits.iter().all(|h| h.row.kind == PASSWORD_KIND
+            && h.row.first_line == PASSWORD_DOTS
+            && h.row.abbreviation.is_empty()));
+        assert!(password_hits(&list, "  ").is_empty());
+        assert!(password_hits(&list, "zzz").is_empty());
+    }
+
+    #[test]
+    fn a_password_is_known_only_once_the_list_is_read() {
+        let data = PaletteData::default();
+        assert!(!data.is_password("a"));
+        data.lock().loaded = Some(Loaded {
+            passwords: vec![password("a", "Bank")],
+            ..Loaded::default()
+        });
+        assert!(data.is_password("a"));
+        assert!(!data.is_password("b"));
+    }
 
     fn folder(id: &str, parent: Option<&str>, name: &str) -> FolderView {
         FolderView {

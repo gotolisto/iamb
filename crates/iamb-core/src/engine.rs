@@ -90,6 +90,14 @@
 //!   can order them. A request that arrives first finds the verdict `OwnWindow` (the form or
 //!   palette still has focus) and is refused at once; its values are still remembered, so
 //!   `ReopenLastForm` works.
+//! - A password request (`PasswordRequest`, ADR-0032) is an explicit request with the opposite
+//!   rule: it runs with the verdict `Secure`, and with `Normal` only when the password allows
+//!   ordinary fields (`any_field`); otherwise it is dropped with
+//!   [`Reason::RefusedNotPasswordField`]. `Excluded`, `Unknown`, `OwnWindow` and composition
+//!   refuse it as above. It is held, cancelled and replaced like a palette pick, except that
+//!   any `FocusChanged` after its application is known cancels it, also one naming the same
+//!   application (another window of it may have taken the focus). It emits
+//!   [`Action::TypePassword`] and `Expanded`: the engine never sees the value.
 //! - A newer explicit request always replaces a held one, whatever happens to the newer one
 //!   (it may be held, run or be refused at once): the held one is dropped with
 //!   [`Reason::RequestCancelled`]. `Overflow` drops it the same way, and so does
@@ -301,13 +309,15 @@ enum Held {
     },
     /// `ReopenLastForm`.
     Reopen,
+    /// A password from the palette (ADR-0032).
+    Password { id: Id, any_field: bool },
 }
 
 /// What to do with an explicit request now.
 enum Gate {
     Run,
     Hold,
-    Refuse(SuspendReason),
+    Refuse(Reason),
 }
 
 struct FormSession {
@@ -394,6 +404,12 @@ impl Engine {
                     Some((held, Some(owner))) if owner != app => {
                         self.cancelled(&held, Some(app.clone()))
                     }
+                    // A password belongs to the window it was asked for, not only its
+                    // application: another window of the same application (a popup) taking the
+                    // focus before the verdict cancels it (ADR-0032).
+                    Some((held @ Held::Password { .. }, Some(_))) => {
+                        self.cancelled(&held, Some(app.clone()))
+                    }
                     Some((held, owner)) => {
                         self.held = Some((held, owner.or_else(|| Some(app.clone()))));
                         Vec::new()
@@ -448,6 +464,16 @@ impl Engine {
             Event::InjectionFinished { expansion, .. } => self.on_finished(expansion),
             Event::InjectionCancelled { expansion } => self.on_cancelled(expansion),
             Event::ExpandRequest { snippet } => self.explicit(Held::Expand(snippet), env),
+            Event::PasswordRequest {
+                password,
+                any_field,
+            } => self.explicit(
+                Held::Password {
+                    id: password,
+                    any_field,
+                },
+                env,
+            ),
             Event::FormSubmitted { session, values } => self.on_submitted(session, values, env),
             Event::FormCancelled { session } => {
                 if self.form.take_if(|s| s.id == session).is_some() {
@@ -773,13 +799,29 @@ impl Engine {
     }
 
     /// Whether an explicit request runs now, waits for the focus verdict or is refused.
-    fn gate(&self) -> Gate {
+    ///
+    /// A password runs where everything else is refused, in a secure field, and in an ordinary
+    /// field only when the user allowed it (ADR-0032).
+    fn gate(&self, request: &Held) -> Gate {
         if self.composing {
-            return Gate::Refuse(SuspendReason::Composing);
+            return Gate::Refuse(Reason::RefusedSuspended(SuspendReason::Composing));
         }
-        match self.focus {
-            Focus::Awaiting => Gate::Hold,
-            Focus::Verdict(state) => SuspendReason::of(state).map_or(Gate::Run, Gate::Refuse),
+        let Focus::Verdict(state) = self.focus else {
+            return Gate::Hold;
+        };
+        match (request, state) {
+            (Held::Password { .. }, SecureState::Secure)
+            | (
+                Held::Password {
+                    any_field: true, ..
+                },
+                SecureState::Normal,
+            ) => Gate::Run,
+            (Held::Password { .. }, SecureState::Normal) => {
+                Gate::Refuse(Reason::RefusedNotPasswordField)
+            }
+            _ => SuspendReason::of(state)
+                .map_or(Gate::Run, |r| Gate::Refuse(Reason::RefusedSuspended(r))),
         }
     }
 
@@ -794,12 +836,12 @@ impl Engine {
         // one the focus is in now.
         let owner = match &request {
             Held::Submit { session, .. } => session.app.clone().or_else(|| self.app.clone()),
-            Held::Expand(_) | Held::Reopen => self.app.clone(),
+            Held::Expand(_) | Held::Reopen | Held::Password { .. } => self.app.clone(),
         };
         let elsewhere = matches!((&owner, &self.app), (Some(o), Some(a)) if o != a);
-        match self.gate() {
+        match self.gate(&request) {
             Gate::Refuse(reason) => {
-                let mut d = Diagnostic::new(Reason::RefusedSuspended(reason));
+                let mut d = Diagnostic::new(reason);
                 d.snippet = self.held_snippet(&request);
                 d.app.clone_from(&self.app);
                 out.push(Action::Diagnostic(d));
@@ -812,6 +854,7 @@ impl Engine {
                 Held::Expand(snippet) => self.on_request(snippet, env),
                 Held::Submit { session, values } => self.submit(&session, &values),
                 Held::Reopen => self.on_reopen(env),
+                Held::Password { id, .. } => self.type_password(id),
             }),
         }
         out
@@ -831,7 +874,37 @@ impl Engine {
             Held::Expand(snippet) => Some(*snippet),
             Held::Submit { session, .. } => Some(session.snippet),
             Held::Reopen => self.last_form,
+            Held::Password { id, .. } => Some(*id),
         }
+    }
+
+    /// Emits the expansion that types password `id` (ADR-0032): one `TypePassword`, closed by
+    /// `Expanded`. Nothing is deleted, nothing is counted as saved, and the buffer stays empty
+    /// (a password field stores nothing anyway).
+    fn type_password(&mut self, id: Id) -> Vec<Action> {
+        if self.form.is_some() {
+            return diagnostic(Diagnostic::new(Reason::FormOpen).with_snippet(id));
+        }
+        if self.flight.is_some() {
+            return diagnostic(Diagnostic::new(Reason::InjectionBusy).with_snippet(id));
+        }
+        self.buffer.clear();
+        let expansion = ExpansionId::from_raw(self.next_expansion);
+        self.next_expansion += 1;
+        self.flight = Some(Flight::Pending {
+            id: expansion,
+            snippet: id,
+            typed_after: 0,
+            disturbed: false,
+        });
+        vec![
+            Action::TypePassword { password: id },
+            Action::Expanded {
+                expansion,
+                snippet: id,
+                chars_saved: 0,
+            },
+        ]
     }
 
     fn on_submitted(

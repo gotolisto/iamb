@@ -19,6 +19,7 @@ use iamb_core::model::{
     Abbreviation, Folder, Id, Snippet, SnippetKind, SnippetTag, SyncMeta, Tag, Trigger,
     fold_abbreviation,
 };
+use iamb_core::password::Password;
 use iamb_core::sensitive::Sensitive;
 use iamb_core::template::{FormValues, overwrite};
 use iamb_ipc::{
@@ -422,6 +423,42 @@ pub(crate) fn handle(shared: &Arc<Shared>, _role: Role, body: RequestBody) -> An
             settings: view.settings.as_ref().clone(),
         }),
         RequestBody::PutSetting { key, value } => put_setting(shared, &view, key, value),
+        RequestBody::ListPasswords {} => write(shared, |ctx| {
+            ctx.store.list_passwords().map_err(|e| store_error(&e))
+        })
+        .map(|passwords| ResponseBody::Passwords { passwords }),
+        RequestBody::PutPassword {
+            id,
+            label,
+            any_field,
+            value,
+        } => put_password(shared, id, label, any_field, value),
+        RequestBody::DeletePassword { id } => delete_password(shared, id),
+        // macOS turns secure keyboard entry on in a password field, which hides the injector's
+        // markers from the event tap, and its `Secure` verdict can be another application's
+        // secure input: passwords are not typed there yet (ADR-0032).
+        #[cfg(target_os = "macos")]
+        RequestBody::TypePassword { .. } => Err(not_implemented("typing passwords on macOS")),
+        #[cfg(not(target_os = "macos"))]
+        RequestBody::TypePassword { id, focus } => {
+            let row = write(shared, move |ctx| {
+                ctx.store.get_password(id).map_err(|e| store_error(&e))
+            })?;
+            let Some(password) = row else {
+                return Err(err(ErrorCode::NotFound, format!("password {id} not found")));
+            };
+            if shared.to_engine(EngineMsg::Request {
+                request: Explicit::Password {
+                    id,
+                    any_field: password.any_field,
+                },
+                focus: focus.map(Into::into),
+            }) {
+                done()
+            } else {
+                Err(unavailable())
+            }
+        }
         RequestBody::ListExclusions {} => Ok(ResponseBody::Exclusions {
             exclusions: view
                 .exclusions
@@ -533,6 +570,113 @@ fn matching<'v>(view: &'v View, query: &SnippetQuery) -> impl Iterator<Item = &'
     view.snippets()
         .filter(move |s| folder.is_none_or(|f| s.folder_id == f))
         .filter(move |s| tag.is_none_or(|t| view.tags_of(s.meta.id).contains(&t)))
+}
+
+/// `PutPassword` (ADR-0032): checks the label and value, writes the value to the secret store
+/// and then the row, so that a row never names a value that was not stored. The value is
+/// wiped when this returns.
+fn put_password(
+    shared: &Shared,
+    id: Option<Id>,
+    label: String,
+    any_field: bool,
+    value: Option<iamb_ipc::Secret<String>>,
+) -> Answer {
+    let mut value = value.map(|v| Sensitive::new(v.into_inner()));
+    let answer = put_password_value(shared, id, label, any_field, value.as_ref());
+    if let Some(v) = &mut value {
+        iamb_core::password::wipe(v.expose_mut());
+    }
+    answer
+}
+
+fn put_password_value(
+    shared: &Shared,
+    id: Option<Id>,
+    label: String,
+    any_field: bool,
+    value: Option<&Sensitive<String>>,
+) -> Answer {
+    let invalid = |e: iamb_core::password::PasswordError| err(ErrorCode::Invalid, e.to_string());
+    iamb_core::password::check_label(&label).map_err(invalid)?;
+    if let Some(v) = value {
+        iamb_core::password::check_value(v.expose()).map_err(invalid)?;
+    }
+    let now = clock::timestamp();
+    let existing = match id {
+        Some(id) => Some(
+            write(shared, move |ctx| {
+                ctx.store.get_password(id).map_err(|e| store_error(&e))
+            })?
+            .ok_or_else(|| err(ErrorCode::NotFound, format!("password {id} not found")))?,
+        ),
+        None => None,
+    };
+    let password = Password {
+        id: id.unwrap_or_else(new_id),
+        label,
+        any_field,
+        created_at: existing.as_ref().map_or(now, |p| p.created_at),
+        updated_at: now,
+    };
+    match value {
+        Some(v) => shared.vault.write(password.id, v).map_err(|e| {
+            shared.logger.warn(format_args!(
+                "password {}: the secret store could not be written ({e})",
+                password.id
+            ));
+            err(
+                ErrorCode::Internal,
+                "the password could not be saved in the system's secret store",
+            )
+        })?,
+        None if existing.is_none() => {
+            return Err(invalid(iamb_core::password::PasswordError::EmptyValue));
+        }
+        None => {}
+    }
+    let row = password.clone();
+    let written = write(shared, move |ctx| {
+        ctx.store.put_password(&row).map_err(|e| store_error(&e))?;
+        ctx.library_changed();
+        Ok(())
+    });
+    if let Err(e) = written {
+        // A new password's value must not stay behind under an id no row names.
+        if existing.is_none() && value.is_some() {
+            let _ = shared.vault.remove(password.id);
+        }
+        return Err(e);
+    }
+    Ok(ResponseBody::Passwords {
+        passwords: vec![password],
+    })
+}
+
+/// `DeletePassword` (ADR-0032): the value first, then the row, so that a failure leaves the row
+/// to delete again.
+fn delete_password(shared: &Shared, id: Id) -> Answer {
+    let row = write(shared, move |ctx| {
+        ctx.store.get_password(id).map_err(|e| store_error(&e))
+    })?;
+    if row.is_none() {
+        return Err(err(ErrorCode::NotFound, format!("password {id} not found")));
+    }
+    shared.vault.remove(id).map_err(|e| {
+        shared.logger.warn(format_args!(
+            "password {id}: the secret store could not be written ({e})"
+        ));
+        err(
+            ErrorCode::Internal,
+            "the password could not be removed from the system's secret store",
+        )
+    })?;
+    write(shared, move |ctx| {
+        ctx.store.delete_password(id).map_err(|e| store_error(&e))?;
+        ctx.library_changed();
+        Ok(())
+    })?;
+    done()
 }
 
 fn put_snippet(shared: &Shared, view: &View, snippet: Snippet, tags: Option<Vec<Id>>) -> Answer {

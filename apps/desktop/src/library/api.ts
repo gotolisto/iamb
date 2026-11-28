@@ -158,6 +158,23 @@ export interface FolderDraft {
   defaults: Defaults;
 }
 
+/** A password, without its value (`PasswordView` in src-tauri/src/passwords.rs, ADR-0032). */
+export interface PasswordEntry {
+  id: string;
+  label: string;
+  /** It may also be typed into a field Iamb sees as ordinary. */
+  anyField: boolean;
+  updatedAt: number;
+}
+
+/** What saving a password sends: no `id` for a new one; no `value` keeps the stored one. */
+export interface PasswordDraft {
+  id?: string;
+  label: string;
+  anyField: boolean;
+  value?: string;
+}
+
 export interface TagDraft {
   id?: string;
   name: string;
@@ -189,6 +206,12 @@ export function createLibraryApi(invoke: Invoke) {
     health: () => invoke<Health>("library_health"),
     /** Forgets how often each snippet was used on this computer. */
     resetUsage: () => invoke<void>("library_reset_usage"),
+    /** The passwords, without values (ADR-0032). */
+    listPasswords: () => invoke<PasswordEntry[]>("library_list_passwords"),
+    /** Adds or changes a password; its value goes to the system's password store. */
+    savePassword: (draft: PasswordDraft) => invoke<PasswordEntry>("library_save_password", { draft }),
+    /** Removes a password and its value. */
+    deletePassword: (id: string) => invoke<void>("library_delete_password", { id }),
     /** Pause and the rest of the app's own commands, for the status line. */
     setPaused: (paused: boolean) => createBaseApi(invoke).setPaused(paused),
     dismiss: () => createBaseApi(invoke).dismiss(),

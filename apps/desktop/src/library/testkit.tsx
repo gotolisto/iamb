@@ -15,6 +15,7 @@ import type {
   Folder,
   Health,
   LibraryApi,
+  PasswordEntry,
   Saved,
   Snippet,
   SnippetDraft,
@@ -169,6 +170,9 @@ export function createFake(options: FakeOptions = {}) {
     if (id) usage.set(id, u);
   }
   const DAY = 86_400_000;
+  // Passwords (ADR-0032): their values stay here and are never handed back.
+  const passwords = new Map<string, { entry: PasswordEntry; value: string }>();
+  let passwordSeq = 0;
 
   const emit = (changed: { snippets?: string[]; folders?: string[]; tags?: string[] } | null) => {
     revision += 1;
@@ -392,6 +396,31 @@ export function createFake(options: FakeOptions = {}) {
       calls.push("resetUsage");
       guardUp();
       usage.clear();
+    },
+    listPasswords: async () => {
+      calls.push("listPasswords");
+      guardUp();
+      return [...passwords.values()].map((p) => ({ ...p.entry }));
+    },
+    savePassword: async (draft) => {
+      calls.push("savePassword");
+      guardUp();
+      if (draft.label.trim() === "") return fail("invalid", "a password needs a name");
+      if (draft.value !== undefined && /[\u0000-\u001f\u007f]/.test(draft.value)) {
+        return fail("invalid", "a password cannot hold a line break, a tab or another control character");
+      }
+      const old = draft.id === undefined ? undefined : passwords.get(draft.id);
+      if (draft.id !== undefined && !old) return fail("not_found", "no such password");
+      if (!old && !draft.value) return fail("invalid", "the password is empty");
+      const id = draft.id ?? `p-${++passwordSeq}`;
+      const entry = { id, label: draft.label, anyField: draft.anyField, updatedAt: passwordSeq };
+      passwords.set(id, { entry, value: draft.value ?? old?.value ?? "" });
+      return { ...entry };
+    },
+    deletePassword: async (id) => {
+      calls.push("deletePassword");
+      guardUp();
+      if (!passwords.delete(id)) return fail("not_found", "no such password");
     },
     setPaused: async () => ({ connection: "connected", service: null }),
     dismiss: async () => {

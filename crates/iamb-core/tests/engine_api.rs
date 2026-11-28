@@ -372,6 +372,10 @@ fn small_types() {
             Reason::RefusedSuspended(SuspendReason::Composing),
             "refused_composing",
         ),
+        (
+            Reason::RefusedNotPasswordField,
+            "refused_not_password_field",
+        ),
         (Reason::RequestCancelled, "request_cancelled"),
         (Reason::NotADelimiter, "not_a_delimiter"),
     ];
@@ -401,6 +405,7 @@ fn small_types() {
         Action::DeleteBack(1),
         Action::MoveCaretBack(2),
         Action::Wait(3),
+        Action::TypePassword { password: id(4) },
         Action::PressKey {
             key: iamb_core::template::KeyName::Tab,
             shift: true,
@@ -593,4 +598,170 @@ fn an_unsaved_abbreviation_is_checked_against_the_matchable_set() {
         m.shadowing_of("brb", Trigger::Immediate, None),
         (vec![], vec![])
     );
+}
+
+fn password(n: u8, any_field: bool) -> Event {
+    Event::PasswordRequest {
+        password: id(n),
+        any_field,
+    }
+}
+
+fn codes(actions: &[Action]) -> Vec<&'static str> {
+    actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::Diagnostic(d) => Some(d.reason.code()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// ADR-0032: a password is typed in a secure field, the one place a snippet never is.
+#[test]
+fn a_password_is_typed_in_a_password_field() {
+    let env = FakeEnv::default();
+    let mut engine = Engine::new(Snapshot::build([], EngineSettings::default()));
+    engine.handle(Event::FocusChanged(AppId("chrome".into())), &env);
+    engine.handle(Event::SecureState(SecureState::Secure), &env);
+    let out = engine.handle(password(7, false), &env);
+    let Some(Action::Expanded {
+        expansion,
+        snippet,
+        chars_saved,
+    }) = out.last().cloned()
+    else {
+        panic!("no expansion: {out:?}");
+    };
+    assert_eq!(out[0], Action::TypePassword { password: id(7) });
+    assert_eq!(out.len(), 2);
+    assert_eq!((snippet, chars_saved), (id(7), 0));
+    assert_eq!(engine.injection_state(), InjectionState::Pending(expansion));
+    assert_eq!(engine.buffered_len(), 0);
+    engine.handle(Event::InjectionStarted { expansion, seq: 1 }, &env);
+    assert!(
+        engine
+            .handle(Event::InjectionFinished { expansion, seq: 2 }, &env)
+            .is_empty()
+    );
+    assert_eq!(engine.injection_state(), InjectionState::Idle);
+}
+
+/// ADR-0032: an ordinary field takes a password only when the user allowed it; every other
+/// verdict refuses it as it refuses a snippet.
+#[test]
+fn a_password_is_refused_outside_a_password_field() {
+    let env = FakeEnv::default();
+    let cases = [
+        (
+            SecureState::Normal,
+            false,
+            Some("refused_not_password_field"),
+        ),
+        (SecureState::Normal, true, None),
+        (SecureState::Unknown, true, Some("refused_unknown_focus")),
+        (SecureState::Excluded, true, Some("refused_excluded_app")),
+        (SecureState::OwnWindow, true, Some("refused_own_window")),
+    ];
+    for (state, any_field, refused) in cases {
+        let mut engine = Engine::new(Snapshot::build([], EngineSettings::default()));
+        engine.handle(Event::SecureState(state), &env);
+        let out = engine.handle(password(3, any_field), &env);
+        match refused {
+            Some(code) => {
+                assert_eq!(codes(&out), [code], "{state:?} {any_field}");
+                assert!(
+                    !out.iter().any(|a| matches!(a, Action::TypePassword { .. })),
+                    "{state:?}"
+                );
+                let Some(Action::Diagnostic(d)) = out.first() else {
+                    panic!("{out:?}");
+                };
+                assert_eq!(d.snippet, Some(id(3)));
+            }
+            None => assert_eq!(out[0], Action::TypePassword { password: id(3) }),
+        }
+    }
+    let mut engine = Engine::new(Snapshot::build([], EngineSettings::default()));
+    engine.handle(Event::SecureState(SecureState::Secure), &env);
+    engine.handle(Event::Composing(true), &env);
+    assert_eq!(
+        codes(&engine.handle(password(3, true), &env)),
+        ["refused_composing"]
+    );
+}
+
+/// ADR-0032: a password waits for the verdict like a palette pick, and a focus change to
+/// another application cancels it.
+#[test]
+fn a_password_waits_for_the_verdict_and_follows_its_application() {
+    let env = FakeEnv::default();
+    let mut engine = Engine::new(Snapshot::build([], EngineSettings::default()));
+    engine.handle(Event::FocusChanged(AppId("app".into())), &env);
+    assert!(engine.handle(password(5, false), &env).is_empty());
+    assert!(engine.holds_request());
+    let out = engine.handle(Event::SecureState(SecureState::Secure), &env);
+    assert!(out.contains(&Action::TypePassword { password: id(5) }));
+
+    let mut engine = Engine::new(Snapshot::build([], EngineSettings::default()));
+    engine.handle(Event::FocusChanged(AppId("app".into())), &env);
+    engine.handle(password(5, false), &env);
+    let out = engine.handle(Event::FocusChanged(AppId("other".into())), &env);
+    assert_eq!(codes(&out), ["request_cancelled"]);
+    let out = engine.handle(Event::SecureState(SecureState::Secure), &env);
+    assert!(!out.iter().any(|a| matches!(a, Action::TypePassword { .. })));
+}
+
+/// A snippet is still refused in a password field: only passwords go there.
+#[test]
+fn a_snippet_is_still_refused_in_a_password_field() {
+    let env = FakeEnv::default();
+    let mut engine = Engine::new(Snapshot::build(
+        [snippet(1, "w", "word")],
+        EngineSettings::default(),
+    ));
+    engine.handle(Event::SecureState(SecureState::Secure), &env);
+    let out = engine.handle(Event::ExpandRequest { snippet: id(1) }, &env);
+    assert_eq!(codes(&out), ["refused_secure_field"]);
+}
+
+/// One expansion at a time: a password asked for while another is in flight is dropped.
+#[test]
+fn a_password_waits_for_no_expansion_in_flight() {
+    let env = FakeEnv::default();
+    let mut engine = Engine::new(Snapshot::build([], EngineSettings::default()));
+    engine.handle(Event::SecureState(SecureState::Secure), &env);
+    engine.handle(password(1, false), &env);
+    assert_eq!(
+        codes(&engine.handle(password(2, false), &env)),
+        ["injection_busy"]
+    );
+}
+
+/// ADR-0032: a password belongs to its window; another window of the same application taking
+/// the focus before the verdict (a popup) cancels it.
+#[test]
+fn a_password_is_cancelled_by_another_window_of_its_application() {
+    let env = FakeEnv::default();
+    let mut engine = Engine::new(Snapshot::build([], EngineSettings::default()));
+    engine.handle(Event::FocusChanged(AppId("browser".into())), &env);
+    engine.handle(password(5, false), &env);
+    let out = engine.handle(Event::FocusChanged(AppId("browser".into())), &env);
+    assert_eq!(codes(&out), ["request_cancelled"]);
+    let out = engine.handle(Event::SecureState(SecureState::Secure), &env);
+    assert!(!out.iter().any(|a| matches!(a, Action::TypePassword { .. })));
+
+    // A snippet pick stays held across windows of one application, as before.
+    let mut engine = Engine::new(Snapshot::build(
+        [snippet(1, "w", "word")],
+        EngineSettings::default(),
+    ));
+    engine.handle(Event::FocusChanged(AppId("browser".into())), &env);
+    engine.handle(Event::ExpandRequest { snippet: id(1) }, &env);
+    assert!(
+        engine
+            .handle(Event::FocusChanged(AppId("browser".into())), &env)
+            .is_empty()
+    );
+    assert!(engine.holds_request());
 }

@@ -50,8 +50,10 @@ pub const SHOW_FOR: Duration = Duration::from_secs(6);
 
 /// The codes a refused request is told with (spec §6.2, the "In a notice" column; and
 /// `form_target_gone`, a form whose window was closed), besides the template errors (`E_…`).
-pub const NOTICE_CODES: [&str; 10] = [
+pub const NOTICE_CODES: [&str; 12] = [
     "refused_secure_field",
+    "refused_not_password_field",
+    "password_unavailable",
     "refused_excluded_app",
     "refused_unknown_focus",
     "refused_composing",

@@ -12,7 +12,15 @@ export interface SectionProps {
   go: (section: SectionId) => void;
 }
 
-export type SectionId = "general" | "typing" | "dates" | "shortcuts" | "apps" | "privacy" | "about";
+export type SectionId =
+  | "general"
+  | "typing"
+  | "dates"
+  | "shortcuts"
+  | "apps"
+  | "passwords"
+  | "privacy"
+  | "about";
 
 export const SECTIONS: { id: SectionId; label: string }[] = [
   { id: "general", label: "General" },
@@ -20,6 +28,7 @@ export const SECTIONS: { id: SectionId; label: string }[] = [
   { id: "dates", label: "Dates" },
   { id: "shortcuts", label: "Shortcuts" },
   { id: "apps", label: "Apps" },
+  { id: "passwords", label: "Passwords" },
   { id: "privacy", label: "Privacy" },
   { id: "about", label: "About" },
 ];

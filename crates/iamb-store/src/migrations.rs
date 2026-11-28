@@ -37,6 +37,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "sync",
         sql: include_str!("../migrations/0003_sync.sql"),
     },
+    Migration {
+        version: 4,
+        name: "password",
+        sql: include_str!("../migrations/0004_password.sql"),
+    },
 ];
 
 /// The schema version this build creates and understands.

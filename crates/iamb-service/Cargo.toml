@@ -29,11 +29,17 @@ iamb-ipc = { path = "../iamb-ipc" }
 iamb-platform = { path = "../iamb-platform" }
 iamb-store = { path = "../iamb-store" }
 
+# Password values live in the system's secret store (`src/vault.rs`, ADR-0032): the Credential
+# Manager on Windows and the Keychain on macOS, through the `keyring` crate the sync agent also
+# uses (MIT or Apache-2.0). Its backends are local system calls; it uses the `log` facade, which
+# prints nothing without a logger.
 [target.'cfg(windows)'.dependencies]
 iamb-platform-windows = { path = "../iamb-platform-windows" }
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 iamb-platform-macos = { path = "../iamb-platform-macos" }
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
 
 [dev-dependencies]
 # The paste-fidelity fixtures' clipboard file (`tests/paste_fidelity.rs`).

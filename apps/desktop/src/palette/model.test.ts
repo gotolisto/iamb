@@ -199,3 +199,20 @@ describe("the copy", () => {
     expect(keysFor("win").edit).toBe("Ctrl+E");
   });
 });
+
+describe("a password's row (ADR-0032)", () => {
+  const item = { kind: "hit" as const, hit: hit({ id: "p1", kind: "password", abbreviation: "", folder: "" }) };
+
+  it("is typed as a password, in the palette over the library too", () => {
+    expect(verbOf(item, false)).toBe("password");
+    expect(verbOf(item, true)).toBe("password");
+    expect(actionFor(item, false)).toEqual({ kind: "password", id: "p1" });
+    expect(actionFor(item, true)).toEqual({ kind: "password", id: "p1" });
+    expect(copy.verb.password).toBe("type the password");
+  });
+
+  it("cannot be opened in the library, and its line never shows a value", () => {
+    expect(editAction(item)).toBeNull();
+    expect(subLine(item.hit)).toBe(copy.passwordLine);
+  });
+});

@@ -371,6 +371,21 @@ fn requests() -> Vec<RequestBody> {
         },
         RequestBody::RecentSnippets { limit: 8 },
         RequestBody::ResetUsage {},
+        RequestBody::ListPasswords {},
+        RequestBody::PutPassword {
+            id: Some(id(5)),
+            label: "Bank".to_owned(),
+            any_field: false,
+            value: Some(Secret::new("hunter2".to_owned())),
+        },
+        RequestBody::DeletePassword { id: id(5) },
+        RequestBody::TypePassword {
+            id: id(5),
+            focus: Some(FocusRef {
+                pid: 100,
+                window: 3,
+            }),
+        },
     ]
 }
 
@@ -677,6 +692,15 @@ fn responses() -> Vec<ResponseBody> {
                 file_name: "logo.png".to_owned(),
                 path: Some(PathBuf::from("/data/attachments/p/abab")),
             },
+        },
+        ResponseBody::Passwords {
+            passwords: vec![iamb_core::password::Password {
+                id: id(5),
+                label: "Bank".to_owned(),
+                any_field: true,
+                created_at: Timestamp(1),
+                updated_at: Timestamp(2),
+            }],
         },
     ]
 }

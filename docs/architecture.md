@@ -659,10 +659,10 @@ left at the cargo name). On Linux the endpoint names no executable and the role 
 | --- | --- | --- |
 | Library | `ListFolders`, `ListSnippets(query)`, `ListSnippetSummaries(query, offset, limit)`, `GetSnippet`, `PutSnippet(snippet, tags)`, `DeleteSnippet`, `CheckAbbreviation(abbreviation, trigger, snippet)`, `PutFolder`, `DeleteFolder`, `PutTag`, `ListTags`, `DeleteTag`, `Search(text)`, `Import(path, format)`, `Export(path, format)`, `Health`, `RecentSnippets(limit)`, `ListPendingReviews`, `ApproveSnippet(id, rev)`, `PutAttachment(path, file_name, folder)` | `LibraryChanged(revision, changed rows)` |
 | Engine control | `GetStatus`, `SetPaused`, `ExpandSnippet(id, focus)`, `DryRun(typed)`, `GetPermissions`, `OpenPermissionSettings(kind)`, `SetTestField(window)` | `StatusChanged`, `PaletteRequested(focus)` |
-| Forms | `FormAck(session)`, `FormSubmit(session, values)`, `FormCancel(session)`, `ReopenLastForm(focus?)`, `PanelFocus(panel, shown)` | `FormRequested(session, spec, focus, last_values)` |
+| Forms | `FormAck(session)`, `FormSubmit(session, values)`, `FormCancel(session)`, `ReopenLastForm(focus?)`, `PanelFocus(panel, shown)`, `TypePassword(id, focus)` (ADR-0032) | `FormRequested(session, spec, focus, last_values)` |
 | Templates | `ParseTemplate(source)`, `RenderPreview(source, values, rich)` | — |
 | Diagnostics | `RecentDiagnostics` | `DiagnosticAdded` |
-| Settings | `GetSettings`, `PutSetting`, `ListExclusions`, `PutExclusion`, `ResetUsage` | `SettingsChanged` |
+| Settings | `GetSettings`, `PutSetting`, `ListExclusions`, `PutExclusion`, `ResetUsage`, `ListPasswords`, `PutPassword(id?, label, any_field, value?)`, `DeletePassword(id)` (ADR-0032) | `SettingsChanged` |
 | Sync | `OutboxRead(limit)`, `OutboxAck(results)`, `ApplyRemote(batch, position, mode)`, `PurgeFolder(id, except)`, `AttachmentAvailable(profile, sha256)`, `MissingAttachments`, `SetSyncStatus`, `SetEntitlements`; added by the sync design (task 4.1, built in task 4.4): `SyncState`, `Adopt`, `AdoptMerge`, `ReconcileBegin`, `ReconcileEnd`, `SetAccess`, `SetKnownUsers`, `PutShare`, `DeleteShare`, `SetBlocked`, `SignedOut`, `AttachmentsToUpload`, `UploadedAttachment`, `NoteAccessRemoval`, `AccessRemovals` | `OutboxChanged` |
 
 Names across the layers: the engine action `ShowForm` becomes the event `FormRequested`; the
@@ -787,6 +787,7 @@ Device-local tables, never synced:
 | `setting` | Delimiters, hotkeys, date and time formats, locale, pause state, start at login, per-app injection overrides (`injection_overrides`, ADR-0025) |
 | `app_exclusion` | Apps where Iamb does not expand or buffer |
 | `approval` | Per snippet received from someone else: the revision the user approved (§8) |
+| `password` | Passwords (ADR-0032): id, label, whether it may be typed into an ordinary field. Never synced or exported; the value is an entry of the system's secret store (Credential Manager, Keychain) named after the id, never in this database |
 | `outbox` | Pending local changes for the sync agent, in order, each with the revision it was based on |
 | `sync_state` | The user's position in the server's change feed |
 | `entitlement` | The plan features last reported by the sync agent |
@@ -849,7 +850,9 @@ These hold for every phase and are what the Phase 2 privacy review checks
        and the injector's start marker are captured and typed again after it, so that they are
        not lost under the expansion, although §4.1 otherwise drops keys typed under pause
        unstored. A secure field and an excluded app refuse explicit requests, so nothing typed
-       there is captured.
+       there is captured, with one exception: a password (ADR-0032) is typed into a password
+       field, and keys typed there while it is typed are captured and typed again like any
+       others, then zeroed.
    - **One value each in ordinary memory, overwritten when it is replaced or used and when the
      listener stops:** the Windows listener's pending dead character and the first half of a
      character outside the Basic Multilingual Plane that another program is injecting
@@ -916,6 +919,17 @@ These hold for every phase and are what the Phase 2 privacy review checks
     - Rich snippets render Markdown with raw HTML disabled and links limited to `http`, `https`
       and `mailto`.
     - Downloaded attachments are verified against their SHA-256 before use.
+11. Passwords (ADR-0032) are values in the system's secret store (the Credential Manager on
+   Windows, the Keychain on macOS), never in `library.db`, a log, an IPC answer, a sync row or
+   an export. A value crosses the UI host once, in `PutPassword` ([`Secret`]), and the service
+   reads it only to type it: as keys, never through the clipboard, and only from a palette pick
+   (`TypePassword`) into a field whose verdict is `Secure`, or `Normal` for a password that
+   allows any field, and not on macOS yet (ADR-0032 decision 8). A held password is cancelled by
+   any focus change after its window is known. The copies the service owns (the injection
+   request, the request's value) are overwritten after use (`iamb_core::password::wipe`); the
+   IPC frame's buffer, the OS injector's input buffers and the secret store's own copies are not
+   reached. Iamb cannot tell which website a browser shows,
+   so it does not refuse a look-alike page as a password manager's browser extension does.
 
 Threat model: Iamb protects typed text from itself (bugs, logs, sync), from other users on the
 machine, and from other members of shared folders. It does not defend against malware already
