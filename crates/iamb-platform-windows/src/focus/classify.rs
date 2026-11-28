@@ -142,6 +142,10 @@ pub(crate) struct Detail {
     pub(crate) window_root: bool,
     /// `FrameworkId`.
     pub(crate) framework: Framework,
+    /// The element was found by looking inside the window in front, not named by the system as
+    /// focused (`uia`, "Looking inside"): it is believed only from a process the window's
+    /// structure accepts, as a late answer is (`secure`, step 4).
+    pub(crate) inside: bool,
 }
 
 impl Detail {
@@ -151,6 +155,7 @@ impl Detail {
         has_focus: false,
         window_root: false,
         framework: Framework::Other,
+        inside: false,
     };
 }
 
@@ -285,20 +290,6 @@ pub(crate) const fn look_inside(kind: ControlKind, observation: Observation) -> 
     }
 }
 
-/// True when an element found by looking inside ([`look_inside`]) is itself a container that
-/// shows the focus for what is inside it (the toolkit's element that hosts the page): the
-/// search goes on inside it. A password field never.
-pub(crate) const fn look_further(observation: Observation) -> bool {
-    match observation {
-        Observation::Element {
-            password: false,
-            control_type,
-            ..
-        } => is_shell(control_type),
-        _ => false,
-    }
-}
-
 /// What `observation`, made in a control of kind `kind`, says about the field. `confirmed`:
 /// the observation is a [`custom_candidate`] seen at a second look of the same subject (the
 /// caller keeps that), which believes it.
@@ -354,6 +345,7 @@ mod tests {
             has_focus: false,
             window_root: true,
             framework: Framework::Other,
+            inside: false,
         };
         for control_type in [control_type::PANE, control_type::WINDOW] {
             let shell = with(false, control_type, unfocused_window);
@@ -370,6 +362,7 @@ mod tests {
             has_focus: false,
             window_root: true,
             framework: Framework::Other,
+            inside: false,
         };
         let cases = [
             // The window says it has the focus: an engine still building its page.
@@ -408,28 +401,6 @@ mod tests {
     }
 
     #[test]
-    fn a_found_container_is_searched_further_and_a_field_is_not() {
-        for control_type in [
-            control_type::PANE,
-            control_type::WINDOW,
-            control_type::DOCUMENT,
-            control_type::CUSTOM,
-        ] {
-            assert!(look_further(element(false, control_type)), "{control_type}");
-            // A password field ends the search: it is what the question is about.
-            assert!(!look_further(element(true, control_type)));
-        }
-        for control_type in [control_type::EDIT, control_type::GROUP] {
-            assert!(
-                !look_further(element(false, control_type)),
-                "{control_type}"
-            );
-        }
-        assert!(!look_further(Observation::NoElement));
-        assert!(!look_further(Observation::Failed));
-    }
-
-    #[test]
     fn a_custom_element_of_the_engine_is_believed_only_at_a_second_look() {
         // The real-machine data of a chat application on the system's web view: an editable
         // region with a kind the engine reports as custom, focused, inside the page.
@@ -437,6 +408,7 @@ mod tests {
             has_focus: true,
             window_root: false,
             framework: Framework::Chrome,
+            inside: false,
         };
         let custom = with(false, control_type::CUSTOM, node);
         assert!(custom_candidate(ControlKind::WebEngine, custom));

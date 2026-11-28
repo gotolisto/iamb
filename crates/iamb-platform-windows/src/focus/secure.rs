@@ -169,14 +169,27 @@ pub(crate) fn judge<D: Desk, S: ProbeSource>(
                     inspector.custom_again(subject, false);
                     judgement
                 };
+                let on_line = |observation| {
+                    provided_by(observation, |process| {
+                        process == front.pid
+                            || process == control.pid
+                            || desk.on_control_line(front, control.window, process)
+                    })
+                };
                 match inspector.observe(lateness, left) {
+                    // An element found by looking inside the window, not named by the system as
+                    // focused (`uia`, "Looking inside"), passes the same test as a late answer:
+                    // the window in front may hold another process's window beside the page.
+                    Answer::Observed(observation) if found_inside(observation) => {
+                        if on_line(observation) {
+                            judged(observation)
+                        } else {
+                            elsewhere(Judgement::passing(UnknownReason::NotInspectable))
+                        }
+                    }
                     Answer::Observed(observation) => judged(observation),
                     Answer::Late(observation) => {
-                        if provided_by(observation, |process| {
-                            process == front.pid
-                                || process == control.pid
-                                || desk.on_control_line(front, control.window, process)
-                        }) {
+                        if on_line(observation) {
                             judged(observation)
                         } else {
                             elsewhere(Judgement::passing(UnknownReason::NotInspectable))
@@ -192,6 +205,11 @@ pub(crate) fn judge<D: Desk, S: ProbeSource>(
         Ok(_) => judgement,
         Err(reason) => unknown(reason),
     }
+}
+
+/// True for an element found by looking inside the window in front (`uia`, "Looking inside").
+const fn found_inside(observation: Observation) -> bool {
+    matches!(observation, Observation::Element { detail, .. } if detail.inside)
 }
 
 /// False when `observation` is an element provided by a process `known` does not accept, or
@@ -738,6 +756,64 @@ mod tests {
     }
 
     #[test]
+    fn an_element_found_inside_is_believed_only_from_a_process_on_the_control_line() {
+        use super::super::classify::{Detail, Framework};
+        // The text field of a page, found by looking inside the window in front.
+        let found = |process| Observation::Element {
+            password: false,
+            control_type: 50004,
+            process,
+            detail: Detail {
+                has_focus: true,
+                window_root: false,
+                framework: Framework::Chrome,
+                inside: true,
+            },
+        };
+        let normal = Judgement::settled(FieldSecurity::Normal);
+        let elsewhere = Judgement::passing(UnknownReason::NotInspectable);
+        for (process, inner, expected) in [
+            // The window's process, the engine window's, one with a window on its line.
+            (EDITOR.pid, vec![], normal),
+            (ENGINE.pid, vec![], normal),
+            (60, vec![60], normal),
+            // A process elsewhere in the window (a pane beside the page), or none.
+            (60, vec![], elsewhere),
+            (0, vec![], elsewhere),
+        ] {
+            let source = FakeSource::answering(&[found(process)]);
+            let mut desk = FakeDesk::with(ENGINE);
+            desk.inner = inner;
+            let inspector = Inspector::new(source);
+            inspector.wait_open();
+            assert_eq!(
+                judge(&desk, &inspector, &EDITOR.token(), None, LONG),
+                expected,
+                "process {process}"
+            );
+        }
+        // The same element named by the system as focused needs no such test.
+        let named = Observation::Element {
+            password: false,
+            control_type: 50004,
+            process: 60,
+            detail: Detail::NONE,
+        };
+        let inspector = Inspector::new(FakeSource::answering(&[named]));
+        inspector.wait_open();
+        assert_eq!(
+            judge(
+                &FakeDesk::with(ENGINE),
+                &inspector,
+                &EDITOR.token(),
+                None,
+                LONG
+            ),
+            normal
+        );
+    }
+
+    #[test]
     fn a_fast_application_is_judged_at_the_first_look() {
         let (judgement, questions, calls) =
             one_change(Duration::from_millis(20), element(false, 50004));
@@ -756,6 +832,7 @@ mod tests {
                 has_focus: true,
                 window_root: false,
                 framework: Framework::Chrome,
+                inside: false,
             },
         }
     }
@@ -892,6 +969,7 @@ mod tests {
                 has_focus: true,
                 window_root: false,
                 framework: Framework::Chrome,
+                inside: false,
             },
         };
         let (woken, _wakes) = std::sync::mpsc::channel();

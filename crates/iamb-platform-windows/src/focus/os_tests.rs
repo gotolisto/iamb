@@ -26,6 +26,7 @@ const OWN_EDIT: Detail = Detail {
     has_focus: true,
     window_root: true,
     framework: Framework::Win32,
+    inside: false,
 };
 
 /// The control type of a button (`UIA_ButtonControlTypeId`).
@@ -141,6 +142,7 @@ fn the_cached_window_handle_is_the_controls_own_and_none_for_an_item() {
             // the Windows runner). The framework only adds detail; what this test pins is the
             // handle, the focus and "not a window's own".
             framework: Framework::Other,
+            inside: false,
         },
     };
     assert_eq!(observed(&mut session, item), item);

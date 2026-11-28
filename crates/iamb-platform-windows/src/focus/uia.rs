@@ -57,12 +57,17 @@
 //! (`classify`), so the engine's window would stay unknown for good. When the focused element
 //! is such a window ([`look_inside`]), the element that has the keyboard focus is looked for
 //! among the descendants of the window in front (`FindFirstBuildCache` with the condition
-//! "`HasKeyboardFocus` is true", the same cache request), and what that element says is the
-//! answer instead. A container found that way that is itself only a shell ([`look_further`],
-//! the toolkit's element that hosts the page) is searched in turn, at most
-//! [`MAX_LOOKS_INSIDE`] times. Nothing found, or only shells, leaves the first answer, which
-//! stays not believed. The element found is judged by the same rules as any other: a password
-//! field is `Secure`, a shell is not believed, a custom element only at a second look.
+//! "`HasKeyboardFocus` is true", the same cache request). The first match in tree order may be a
+//! container that shows the focus for what is inside it (the toolkit's element hosting the
+//! page), so the search goes on inside each element found until nothing deeper has the focus,
+//! and the deepest is the answer; a password field on the way ends it at once. When
+//! [`MAX_LOOKS_INSIDE`] searches still find something deeper, or a call fails, or the searches
+//! take longer than an answer may ([`LATE_CALL_LIMIT`](super::inspect::LATE_CALL_LIMIT)), the
+//! first answer stays, which is not believed. The element found is marked as found inside
+//! (`Detail::inside`) and judged by the same rules as any other (a password field is `Secure`,
+//! a shell is not believed, a custom element only at a second look), and it is believed only
+//! from a process the window's structure accepts, as a late answer is (`secure`, step 4): the
+//! window in front may hold another process's window beside the page.
 //!
 //! # A hung application costs a second, not twenty
 //!
@@ -105,7 +110,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor};
 use windows_sys::core::BSTR;
 use windows_sys::core::GUID;
 
-use super::classify::{Detail, Framework, Observation, control_kind, look_further, look_inside};
+use super::classify::{Detail, Framework, Observation, control_kind, look_inside};
 use super::inspect::{LATE_CALL_LIMIT, Probe, ProbeSource, Probed};
 use super::os::real_class;
 
@@ -127,9 +132,9 @@ const WAIT_MS: u32 = {
     ms as u32
 };
 
-/// How many containers in a row are searched for the focused element (module docs, "Looking
-/// inside"): the engine's window, the toolkit's element hosting the page, one more.
-const MAX_LOOKS_INSIDE: usize = 3;
+/// How many searches in a row go deeper for the element with the focus (module docs, "Looking
+/// inside"): the toolkit's element hosting the page, the page, its field, one more.
+const MAX_LOOKS_INSIDE: usize = 4;
 
 /// The properties the question needs, fetched with the element (`UIA_*PropertyId`).
 const PROPERTIES: [i32; 6] = [
@@ -384,12 +389,11 @@ impl Automation {
                 &raw mut element,
             )
         };
-        let element = NonNull::new(element).map(Element);
+        // A failed call hands out nothing: its out-pointer is not touched.
         if result < 0 {
-            // A reference handed out with a failure is given back by the drop.
             return Err(());
         }
-        Ok(element)
+        Ok(NonNull::new(element).map(Element))
     }
 
     /// The condition "`HasKeyboardFocus` is true", for looking inside (module docs). `None`
@@ -420,8 +424,11 @@ impl Automation {
                 &raw mut condition,
             )
         };
-        let condition = NonNull::new(condition).map(Condition);
-        if result < 0 { None } else { condition }
+        // A failed call hands out nothing: its out-pointer is not touched.
+        if result < 0 {
+            return None;
+        }
+        NonNull::new(condition).map(Condition)
     }
 
     /// Sets how long UI Automation waits for an application, to connect and for each call, to
@@ -523,11 +530,11 @@ impl Element {
                 &raw mut found,
             )
         };
-        let found = NonNull::new(found).map(Element);
+        // A failed call hands out nothing: its out-pointer is not touched.
         if result < 0 {
             return Err(());
         }
-        Ok(found)
+        Ok(NonNull::new(found).map(Element))
     }
 
     /// One cached 32-bit property. Reads the cache inside this process.
@@ -604,6 +611,7 @@ impl Element {
                         .is_ok_and(|focus| focus != 0),
                     window_root: self.window_root().unwrap_or(true),
                     framework: self.framework(),
+                    inside: false,
                 },
             },
             _ => Observation::Failed,
@@ -679,6 +687,27 @@ fn create(class: &GUID) -> Option<Automation> {
     NonNull::new(automation).map(Automation)
 }
 
+/// `observation`, marked as found by looking inside (`Detail::inside`).
+const fn found_inside(observation: Observation) -> Observation {
+    match observation {
+        Observation::Element {
+            password,
+            control_type,
+            process,
+            detail,
+        } => Observation::Element {
+            password,
+            control_type,
+            process,
+            detail: Detail {
+                inside: true,
+                ..detail
+            },
+        },
+        other => other,
+    }
+}
+
 impl Drop for Session {
     fn drop(&mut self) {
         // The objects go before the apartment they live in.
@@ -708,7 +737,7 @@ impl Session {
         let observation = match element {
             Ok(Some(element)) => {
                 let observation = element.observation();
-                self.inside(automation, request, &element, observation)
+                self.inside(automation, request, &element, observation, started)
                     .unwrap_or(observation)
             }
             Ok(None) => Observation::NoElement,
@@ -727,6 +756,7 @@ impl Session {
         request: &CacheRequest,
         element: &Element,
         observation: Observation,
+        started: Instant,
     ) -> Option<Observation> {
         let window = element.native_window().ok().filter(|&window| window != 0)?;
         let window = usize::try_from(window).ok()? as HWND;
@@ -741,15 +771,28 @@ impl Session {
         if root.is_null() {
             return None;
         }
+        let out_of_time = || started.elapsed() >= LATE_CALL_LIMIT;
+        if out_of_time() {
+            return None;
+        }
         let mut container = automation.window_element(root, request).ok()??;
+        let mut deepest = None;
         for _ in 0..MAX_LOOKS_INSIDE {
-            let found = container.find_first(focus, request).ok()??;
-            let seen = found.observation();
-            if !look_further(seen) {
-                return Some(seen);
+            if out_of_time() {
+                return None;
             }
+            let Some(found) = container.find_first(focus, request).ok()? else {
+                // Nothing deeper has the focus: the deepest found is the answer.
+                return deepest.map(found_inside);
+            };
+            let seen = found.observation();
+            if matches!(seen, Observation::Element { password: true, .. }) {
+                return Some(found_inside(seen));
+            }
+            deepest = Some(seen);
             container = found;
         }
+        // Still something deeper: not known which element has the focus.
         None
     }
 }

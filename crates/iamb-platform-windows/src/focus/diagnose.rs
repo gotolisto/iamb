@@ -120,14 +120,17 @@ fn observation(observation: Observation) -> String {
                     has_focus,
                     window_root,
                     framework,
+                    inside,
                 },
         } => format!(
-            "{} password={} focus={} window's own={} framework={} process={process}",
+            "{} password={} focus={} window's own={} framework={} process={process}{}",
             type_name(control_type),
             yes(password),
             yes(has_focus),
             yes(window_root),
             framework_name(framework),
+            // Only said when it is so, so that the lines of every other answer stay as they were.
+            if inside { " found inside" } else { "" },
         ),
     }
 }
@@ -357,6 +360,7 @@ mod tests {
                 has_focus: true,
                 window_root: false,
                 framework: Framework::Chrome,
+                inside: false,
             },
         };
         assert_eq!(
