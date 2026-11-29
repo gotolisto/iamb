@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::datetime::{Format, Locale};
 use crate::matcher::{Delimiters, MatchEntry, Matcher, Shadowing};
-use crate::model::{Id, Snippet, SnippetKind, fold_abbreviation};
+use crate::model::{Abbreviation, CaseMode, Id, Snippet, SnippetKind, Trigger, fold_abbreviation};
 use crate::template::{Compiler, Resolved, SnippetSource, TemplateError};
 
 /// The engine settings that are part of a snapshot (architecture §4.3: settings are not in the
@@ -76,6 +76,8 @@ struct Inner {
     /// Fold key → index of the snippet that holds it.
     by_fold_key: HashMap<String, usize>,
     matcher: Matcher,
+    /// The passwords' abbreviations (ADR-0032), matched only in a password field.
+    passwords: Matcher,
     excluded: Vec<Exclusion>,
 }
 
@@ -108,6 +110,28 @@ impl Snapshot {
     /// [`excluded`](Self::excluded).
     #[must_use]
     pub fn build(reference: impl IntoIterator<Item = Snippet>, settings: EngineSettings) -> Self {
+        Self::build_with_passwords(reference, settings, [])
+    }
+
+    /// As [`build`](Self::build), with the abbreviations of passwords (ADR-0032): each fires,
+    /// after a delimiter and at a word start, only in a password field, where snippets never
+    /// do. A password's id stands where a snippet's would in the [`Match`].
+    #[must_use]
+    pub fn build_with_passwords(
+        reference: impl IntoIterator<Item = Snippet>,
+        settings: EngineSettings,
+        passwords: impl IntoIterator<Item = (Id, Abbreviation)>,
+    ) -> Self {
+        let password_matcher = Matcher::build(
+            passwords.into_iter().map(|(id, abbreviation)| MatchEntry {
+                snippet: id,
+                abbreviation,
+                trigger: Trigger::Delimiter,
+                case_mode: CaseMode::Insensitive,
+                word_start: true,
+            }),
+            settings.delimiters.clone(),
+        );
         let mut entries: Vec<Entry> = Vec::new();
         let mut by_id = HashMap::new();
         let mut by_fold_key: HashMap<String, usize> = HashMap::new();
@@ -191,9 +215,23 @@ impl Snapshot {
                 by_id,
                 by_fold_key,
                 matcher,
+                passwords: password_matcher,
                 excluded,
             }),
         }
+    }
+
+    /// The matcher of the passwords' abbreviations (ADR-0032).
+    #[must_use]
+    pub fn password_matcher(&self) -> &Matcher {
+        &self.inner.passwords
+    }
+
+    /// Whether any password has an abbreviation: only then does the engine read keys typed in a
+    /// password field.
+    #[must_use]
+    pub fn has_password_abbreviations(&self) -> bool {
+        !self.inner.passwords.is_empty()
     }
 
     /// A snapshot with no snippets and default settings.

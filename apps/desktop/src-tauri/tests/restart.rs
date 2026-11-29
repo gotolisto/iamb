@@ -6,7 +6,9 @@ use std::path::Path;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
 
-use iamb_desktop::onboarding::{Launch, LaunchSupervisor, RESTART_REQUEST, Supervisor};
+use iamb_desktop::onboarding::{
+    Launch, LaunchSupervisor, NoSupervisor, RESTART_REQUEST, STOP_REQUEST, Supervisor,
+};
 // Used only by the Unix tests below (they run shell scripts).
 #[cfg(unix)]
 use iamb_desktop::onboarding::{start_supervisor, supervisor_running};
@@ -22,6 +24,11 @@ fn the_request_has_the_name_the_supervisor_looks_for() {
     assert_eq!(
         dirs.restart_request(),
         Path::new("/data").join("run").join(RESTART_REQUEST)
+    );
+    assert_eq!(STOP_REQUEST, iamb_service::supervisor::STOP_REQUEST);
+    assert_eq!(
+        dirs.stop_request(),
+        Path::new("/data").join("run").join(STOP_REQUEST)
     );
 }
 
@@ -191,4 +198,83 @@ fn a_launcher_that_fails_is_unavailable() {
     let e = start_supervisor("/usr/bin/false".into(), &[], true).expect_err("it failed");
     assert_eq!(e.code, "unavailable");
     start_supervisor("/usr/bin/true".into(), &[], true).expect("it worked");
+}
+
+// "Quit Iamb" stops the service too, and opening Iamb starts it when it does not run (UX
+// specification §4; `iamb-service`'s `supervisor` module, "Stop requests").
+
+/// Holds `run/supervisor.lock` as a running supervisor does.
+fn hold_lock(data: &Path) -> std::fs::File {
+    std::fs::create_dir_all(data.join("run")).expect("run dir");
+    let lock = std::fs::File::create(data.join("run").join("supervisor.lock")).expect("lock");
+    lock.lock().expect("locked");
+    lock
+}
+
+#[test]
+fn a_stop_leaves_the_request_for_a_running_supervisor() {
+    let data = tempfile::TempDir::new().expect("temp dir");
+    let _lock = hold_lock(data.path());
+    let supervisor = LaunchSupervisor {
+        launch: None,
+        root: data.path().to_owned(),
+    };
+    supervisor.stop_service().expect("stop asked");
+    assert!(data.path().join("run").join(STOP_REQUEST).is_file());
+}
+
+#[test]
+fn a_stop_with_no_supervisor_leaves_nothing_behind() {
+    // Nobody would take the request; the next supervisor drops it anyway, but none is left.
+    let data = tempfile::TempDir::new().expect("temp dir");
+    let supervisor = LaunchSupervisor {
+        launch: None,
+        root: data.path().to_owned(),
+    };
+    supervisor.stop_service().expect("nothing to stop");
+    assert!(!data.path().join("run").join(STOP_REQUEST).exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn opening_starts_a_supervisor_that_does_not_run() {
+    let _serial = serial();
+    let bin = tempfile::TempDir::new().expect("temp dir");
+    let data = tempfile::TempDir::new().expect("temp dir");
+    let supervisor = LaunchSupervisor {
+        launch: Some(Launch::Direct(fake_service(bin.path()))),
+        root: data.path().to_owned(),
+    };
+    assert_eq!(supervisor.start_if_stopped(), Ok(true));
+    assert!(started(bin.path()), "the supervisor was not started");
+    // No restart request: a supervisor that starts begins with a fresh worker anyway.
+    assert!(!data.path().join("run").join(RESTART_REQUEST).exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn opening_leaves_a_running_supervisor_alone() {
+    let _serial = serial();
+    let bin = tempfile::TempDir::new().expect("temp dir");
+    let data = tempfile::TempDir::new().expect("temp dir");
+    let _lock = hold_lock(data.path());
+    let supervisor = LaunchSupervisor {
+        launch: Some(Launch::Direct(fake_service(bin.path()))),
+        root: data.path().to_owned(),
+    };
+    assert_eq!(supervisor.start_if_stopped(), Ok(false));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        !bin.path().join("args.txt").exists(),
+        "a supervisor was started"
+    );
+}
+
+#[test]
+fn a_host_without_a_supervisor_cannot_start_or_stop_one() {
+    assert_eq!(
+        NoSupervisor.start_if_stopped().map_err(|e| e.code),
+        Err("unavailable".to_owned())
+    );
+    assert!(NoSupervisor.stop_service().is_ok());
 }

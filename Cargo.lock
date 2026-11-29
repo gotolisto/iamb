@@ -1813,6 +1813,7 @@ dependencies = [
  "iamb-platform-macos",
  "iamb-platform-windows",
  "iamb-store",
+ "keyring",
  "serde_json",
  "tempfile",
 ]

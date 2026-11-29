@@ -124,12 +124,13 @@ pub async fn dismiss(window: WebviewWindow) -> Res<()> {
     windows::dismiss(&window).map_err(|e| CommandError::new("internal", e.to_string()))
 }
 
-/// Ends Iamb: the tray's "Quit Iamb" asked the library window first (`tray`), which asked
-/// about unsaved edits and calls this. The library window only.
+/// Ends Iamb, and the background service with it (`onboarding_commands::quit`): the tray's
+/// "Quit Iamb" asked the library window first (`tray`), which asked about unsaved edits and
+/// calls this. The library window only.
 #[tauri::command]
 pub async fn app_quit(app: tauri::AppHandle, window: WebviewWindow) -> Res<()> {
     caller(&window, &[windows::LIBRARY])?;
-    app.exit(0);
+    super::onboarding_commands::quit(&app);
     Ok(())
 }
 

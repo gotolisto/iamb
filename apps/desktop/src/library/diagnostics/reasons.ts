@@ -97,6 +97,15 @@ const REASONS: Record<string, Reason> = {
   refused_excluded_app: {
     title: (c) => `${quoted(c)} was not inserted: you excluded ${appName(c)}`,
   },
+  // Passwords (ADR-0032): a diagnostic names the password's id, which no snippet has.
+  refused_not_password_field: fixed(
+    "A password was not typed: the cursor was not in a password field",
+    "Turn on “Any field” for the password to type it into an ordinary field.",
+  ),
+  password_unavailable: fixed(
+    "A password was not typed: its value could not be read",
+    "The system's password store did not answer. Save the password again.",
+  ),
   refused_unknown_focus: {
     title: (c) => `${quoted(c)} was not inserted: Iamb cannot see into this window`,
   },

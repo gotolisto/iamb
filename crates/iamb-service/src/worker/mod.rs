@@ -163,6 +163,9 @@ pub struct WorkerConfig {
     /// How long a submitted form's answers are kept for `ReopenLastForm` after their last use:
     /// normally [`FORM_VALUES_TTL`](engine::FORM_VALUES_TTL).
     pub form_values_ttl: Duration,
+    /// Where password values live (ADR-0032): normally `None`, the system's secret store
+    /// ([`platform_vault`](crate::vault::platform_vault)); tests give a file vault.
+    pub vault: Option<Arc<dyn crate::vault::Vault>>,
 }
 
 impl WorkerConfig {
@@ -189,6 +192,7 @@ impl WorkerConfig {
             panel_focus_lease: iamb_ipc::PANEL_FOCUS_LEASE,
             form_lease: iamb_ipc::FORM_LEASE,
             form_values_ttl: engine::FORM_VALUES_TTL,
+            vault: None,
         }
     }
 }
@@ -296,6 +300,13 @@ pub(crate) enum Explicit {
     },
     /// `ReopenLastForm`.
     Reopen,
+    /// `TypePassword` (ADR-0032), with the password's setting read from the store. Never made on
+    /// macOS, which does not type passwords yet.
+    #[cfg_attr(
+        target_os = "macos",
+        allow(dead_code, reason = "macOS answers TypePassword with not_implemented")
+    )]
+    Password { id: Id, any_field: bool },
 }
 
 /// What the engine thread is told. One bounded queue carries keys and everything else, so
@@ -459,6 +470,8 @@ pub(crate) struct Shared {
     /// remembered form values and the hand-off before it handles its next message. A flag and
     /// not only a message, so that a full engine queue cannot lose it.
     pub forget_pending: AtomicBool,
+    /// Where password values live (ADR-0032).
+    pub vault: Arc<dyn crate::vault::Vault>,
 }
 
 impl Shared {
@@ -628,6 +641,7 @@ impl Worker {
             panel_focus_lease,
             form_lease,
             form_values_ttl,
+            vault,
         } = config;
         logger.info(format_args!(
             "worker {} starting, pid {}",
@@ -688,6 +702,7 @@ impl Worker {
             clock,
             data_root: dirs.root().to_path_buf(),
             forget_pending: AtomicBool::new(false),
+            vault: vault.unwrap_or_else(|| crate::vault::platform_vault(dirs.root())),
         });
         crate::rich::clear_offered_files(dirs.root());
 

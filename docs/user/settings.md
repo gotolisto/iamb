@@ -92,6 +92,13 @@ The app is named by its bundle identifier (on macOS, for example `com.example.ba
 file name (on Windows, for example `mybank.exe`). Type it in the box under the list, choose **Add
 app**, then set the choices on the app's row. **Remove** on the row forgets them.
 
+## Passwords
+
+Passwords that Iamb types into password fields when you type their abbreviation there (or pick
+them in search), kept in your system's password store. **Add password…**, **Change…** and
+**Remove…** manage them; **Any field** lets one be picked in search for fields Iamb does not
+recognise as password fields. See [Passwords](passwords.md).
+
 ## Privacy
 
 | Setting | Default | What it does |

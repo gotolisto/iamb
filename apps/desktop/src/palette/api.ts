@@ -75,6 +75,7 @@ export interface PaletteResults {
 /** What the user did (`PickAction` in src-tauri/src/app/palette_panel.rs). */
 export type PickAction =
   | { kind: "insert"; id: string }
+  | { kind: "password"; id: string }
   | { kind: "fill_again" }
   | { kind: "show"; id: string }
   | { kind: "new"; label: string }

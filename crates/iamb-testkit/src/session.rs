@@ -292,6 +292,7 @@ enum Canon {
     Key(String, bool, u8),
     CaretBack(usize),
     Wait(u32),
+    Password(String),
     Paste(String, Option<String>),
     Form {
         snippet: String,
@@ -704,6 +705,7 @@ impl Runner {
             }
             Action::MoveCaretBack(n) => Canon::CaretBack(*n),
             Action::Wait(ms) => Canon::Wait(*ms),
+            Action::TypePassword { password } => Canon::Password(self.name(*password)),
             Action::ShowForm {
                 snippet,
                 spec,

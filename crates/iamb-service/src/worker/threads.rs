@@ -7,7 +7,7 @@ use std::time::Duration;
 use iamb_core::engine::SecureState;
 use iamb_platform::{
     EventSink, FIRST_LOOK_TIMEOUT, FieldSecurity, FocusChange, FocusToken, InjectionRequest,
-    PlatformError, SECURE_STATE_TIMEOUT, TypedHandoff, UnknownReason, verdict,
+    InjectionStep, PlatformError, SECURE_STATE_TIMEOUT, TypedHandoff, UnknownReason, verdict,
 };
 
 use super::{
@@ -20,14 +20,26 @@ pub(crate) fn injector(
     handoff: &Arc<TypedHandoff>,
     rx: &Receiver<InjectionRequest>,
 ) {
-    while let Ok(request) = rx.recv() {
+    while let Ok(mut request) = rx.recv() {
         WakeCounters::bump(&shared.wakes.injector);
         let outcome = shared.platform.inject(&request, handoff);
+        // The text typed is the user's (a snippet, a form value, a password): it is overwritten
+        // before the request is freed (ADR-0032).
+        wipe_steps(&mut request.steps);
         if !shared.to_engine(EngineMsg::Injected {
             expansion: request.expansion,
             outcome,
         }) {
             break;
+        }
+    }
+}
+
+/// Overwrites the text of `steps` (see [`iamb_core::password::wipe`]).
+pub(crate) fn wipe_steps(steps: &mut [InjectionStep]) {
+    for step in steps {
+        if let InjectionStep::TypeText(text) = step {
+            iamb_core::password::wipe(text);
         }
     }
 }

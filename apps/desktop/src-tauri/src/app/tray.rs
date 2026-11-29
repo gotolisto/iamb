@@ -540,13 +540,14 @@ fn on_menu_event(app: &AppHandle, event: &MenuEvent) {
         }
         QUIT => match app.get_webview_window(windows::LIBRARY) {
             // The library window asks about unsaved edits first, as its close does (spec §4.3),
-            // and then ends Iamb (`commands::app_quit`).
+            // and then ends Iamb (`commands::app_quit`). Every way out stops the background
+            // service too (`onboarding_commands::quit`).
             Some(library) => {
                 if library.emit(QUIT_REQUESTED, ()).is_err() {
-                    app.exit(0);
+                    super::onboarding_commands::quit(app);
                 }
             }
-            None => app.exit(0),
+            None => super::onboarding_commands::quit(app),
         },
         _ => {}
     }

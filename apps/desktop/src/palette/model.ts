@@ -3,7 +3,7 @@
 
 import { asksForValues, isTemplateError, lineShowsField, previewLine, rowTitle } from "../library/model";
 import type { TemplatePreview } from "../library/template/api";
-import type { PaletteHit, PaletteResults, PickAction } from "./api";
+import type { PaletteHit, PaletteResults, PaletteRow, PickAction } from "./api";
 
 /** The system whose conventions the panel follows (key names). */
 export type Os = "mac" | "win";
@@ -60,7 +60,13 @@ export function itemsFor(
 }
 
 /** What Enter does for a row, which decides the footer and the pick. */
-export type Verb = "insert" | "fill" | "review" | "open" | "select" | "form" | "create";
+export type Verb = "insert" | "password" | "fill" | "review" | "open" | "select" | "form" | "create";
+
+/** The kind of a password's row (`PASSWORD_KIND` in src-tauri/src/palette_data.rs, ADR-0032). */
+export const PASSWORD_KIND = "password";
+
+/** Whether `row` is a password's: it is typed, never shown, opened or edited. */
+export const isPassword = (row: PaletteRow): boolean => row.kind === PASSWORD_KIND;
 
 export function verbOf(item: Item, ownWindow: boolean): Verb {
   switch (item.kind) {
@@ -70,6 +76,8 @@ export function verbOf(item: Item, ownWindow: boolean): Verb {
       return "create";
     case "hit": {
       const row = item.hit.row;
+      // A password is only ever typed; in Iamb's own window the service refuses it.
+      if (isPassword(row)) return "password";
       if (ownWindow) return "select";
       if (isTemplateError(row.broken)) return "open";
       if (row.needsReview) return "review";
@@ -87,6 +95,7 @@ export function actionFor(item: Item, ownWindow: boolean): PickAction {
     case "new":
       return { kind: "new", label: item.label };
     case "hit":
+      if (verb === "password") return { kind: "password", id: item.hit.row.id };
       return verb === "insert" || verb === "fill"
         ? { kind: "insert", id: item.hit.row.id }
         : { kind: "show", id: item.hit.row.id };
@@ -95,7 +104,7 @@ export function actionFor(item: Item, ownWindow: boolean): PickAction {
 
 /** The pick for ⌘E: the snippet in the library; rows that are not snippets have no such pick. */
 export function editAction(item: Item | undefined): PickAction | null {
-  return item?.kind === "hit" ? { kind: "show", id: item.hit.row.id } : null;
+  return item?.kind === "hit" && !isPassword(item.hit.row) ? { kind: "show", id: item.hit.row.id } : null;
 }
 
 /** A piece of text, marked or not. */
@@ -154,6 +163,7 @@ export function matchedTag(hit: PaletteHit, query: string): number {
 /** The first line a row shows under its title (the content's first line, blanks by name). */
 export function subLine(hit: PaletteHit): string {
   const row = hit.row;
+  if (isPassword(row)) return copy.passwordLine;
   if (row.needsReview) return "Enter opens the review; it cannot be inserted yet.";
   if (isTemplateError(row.broken)) return "Has a template error. Enter opens it in the library.";
   return previewLine(row.firstLine);
@@ -228,6 +238,7 @@ export const copy = {
   results: (n: number) => (n === 1 ? "1 result" : `${n} results`),
   verb: {
     insert: "insert",
+    password: "type the password",
     fill: "fill in and insert",
     review: "review",
     open: "open",
@@ -246,4 +257,6 @@ export const copy = {
   couldNotStart: "Iamb could not start it from here. Quit Iamb from its menu and open it again.",
   pickFailed: "Iamb could not do that. Try again.",
   preview: "Preview",
+  password: "Password",
+  passwordLine: "Password · typed as keys into a password field",
 } as const;

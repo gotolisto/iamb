@@ -142,6 +142,10 @@ pub(crate) struct Detail {
     pub(crate) window_root: bool,
     /// `FrameworkId`.
     pub(crate) framework: Framework,
+    /// The element was found by looking inside the window in front, not named by the system as
+    /// focused (`uia`, "Looking inside"): it is believed only from a process the window's
+    /// structure accepts, as a late answer is (`secure`, step 4).
+    pub(crate) inside: bool,
 }
 
 impl Detail {
@@ -151,6 +155,7 @@ impl Detail {
         has_focus: false,
         window_root: false,
         framework: Framework::Other,
+        inside: false,
     };
 }
 
@@ -261,6 +266,30 @@ pub(crate) const fn custom_candidate(kind: ControlKind, observation: Observation
     }
 }
 
+/// True when `observation`, made in a control of kind `kind`, is a browser engine's own window
+/// that says it does not have the keyboard focus: an engine hosted inside another toolkit's
+/// window (the system's web view inside a `WinUI` application) can leave UI Automation's focus
+/// on that window while the page's element has it. Then the element that has the focus is
+/// looked for inside the window in front (`uia`, "Looking inside"), and that element is judged
+/// instead. A window that says it has the focus, a page, a password field and every other
+/// kind of control are judged as they are.
+pub(crate) const fn look_inside(kind: ControlKind, observation: Observation) -> bool {
+    match observation {
+        Observation::Element {
+            password: false,
+            control_type,
+            detail,
+            ..
+        } => {
+            matches!(kind, ControlKind::WebEngine)
+                && matches!(control_type, control_type::PANE | control_type::WINDOW)
+                && detail.window_root
+                && !detail.has_focus
+        }
+        _ => false,
+    }
+}
+
 /// What `observation`, made in a control of kind `kind`, says about the field. `confirmed`:
 /// the observation is a [`custom_candidate`] seen at a second look of the same subject (the
 /// caller keeps that), which believes it.
@@ -308,6 +337,70 @@ mod tests {
     }
 
     #[test]
+    fn an_engine_window_without_the_focus_is_looked_inside() {
+        // The real-machine data of WhatsApp for Windows (a WinUI window with the system's web
+        // view): the engine's window `Chrome_WidgetWin_0` is named as focused, and UI
+        // Automation gives its own pane, which says it does not have the focus.
+        let unfocused_window = Detail {
+            has_focus: false,
+            window_root: true,
+            framework: Framework::Other,
+            inside: false,
+        };
+        for control_type in [control_type::PANE, control_type::WINDOW] {
+            let shell = with(false, control_type, unfocused_window);
+            assert!(look_inside(ControlKind::WebEngine, shell), "{control_type}");
+            // Not in another kind of control: there such an answer is judged as before.
+            assert!(!look_inside(ControlKind::Other, shell));
+            assert!(!look_inside(ControlKind::PlainEdit, shell));
+        }
+    }
+
+    #[test]
+    fn nothing_else_is_looked_inside() {
+        let unfocused_window = Detail {
+            has_focus: false,
+            window_root: true,
+            framework: Framework::Other,
+            inside: false,
+        };
+        let cases = [
+            // The window says it has the focus: an engine still building its page.
+            with(
+                false,
+                control_type::PANE,
+                Detail {
+                    has_focus: true,
+                    ..unfocused_window
+                },
+            ),
+            // Not a window's own: a node of the page.
+            with(
+                false,
+                control_type::PANE,
+                Detail {
+                    window_root: false,
+                    ..unfocused_window
+                },
+            ),
+            // The page, a custom element, a field.
+            with(false, control_type::DOCUMENT, unfocused_window),
+            with(false, control_type::CUSTOM, unfocused_window),
+            with(false, control_type::EDIT, unfocused_window),
+            // A password field is settled as it is.
+            with(true, control_type::PANE, unfocused_window),
+            Observation::NoElement,
+            Observation::Failed,
+        ];
+        for observation in cases {
+            assert!(
+                !look_inside(ControlKind::WebEngine, observation),
+                "{observation:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_custom_element_of_the_engine_is_believed_only_at_a_second_look() {
         // The real-machine data of a chat application on the system's web view: an editable
         // region with a kind the engine reports as custom, focused, inside the page.
@@ -315,6 +408,7 @@ mod tests {
             has_focus: true,
             window_root: false,
             framework: Framework::Chrome,
+            inside: false,
         };
         let custom = with(false, control_type::CUSTOM, node);
         assert!(custom_candidate(ControlKind::WebEngine, custom));

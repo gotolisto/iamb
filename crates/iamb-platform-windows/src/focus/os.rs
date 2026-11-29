@@ -132,7 +132,7 @@ pub fn window_class(window: u64) -> Option<String> {
 
 /// The class `window` is built on: for a control that a toolkit registered under its own
 /// name on top of a system class, the system class.
-fn real_class(window: HWND) -> String {
+pub(super) fn real_class(window: HWND) -> String {
     let mut units = [0_u16; 128];
     // SAFETY: the buffer holds the number of units passed. The call reads what the system
     // keeps about the window and sends it no message.
@@ -142,7 +142,7 @@ fn real_class(window: HWND) -> String {
 }
 
 /// The control with the keyboard focus in the thread of `window`, if the system names one.
-fn focused_control(window: HWND) -> Option<HWND> {
+pub(super) fn focused_control(window: HWND) -> Option<HWND> {
     let (thread, _) = owner(window)?;
     let mut info = GUITHREADINFO {
         cbSize: u32::try_from(size_of::<GUITHREADINFO>()).unwrap_or(0),
@@ -322,6 +322,46 @@ impl Desk for SystemDesk {
     fn on_control_line(&self, front: Front, control: u64, pid: u32) -> bool {
         on_control_line(front, control, pid)
     }
+
+    fn owns_window_inside(&self, front: Front, pid: u32) -> bool {
+        owns_window_inside(front, pid)
+    }
+}
+
+/// True when process `pid` owns `front` or any window inside it (`Desk::owns_window_inside`).
+/// Reads the system's window tree; sends no window a message.
+pub(super) fn owns_window_inside(front: Front, pid: u32) -> bool {
+    /// What the enumeration looks for, and whether it found it.
+    struct Search {
+        pid: u32,
+        found: bool,
+    }
+    unsafe extern "system" fn visit(window: HWND, search: LPARAM) -> BOOL {
+        // SAFETY: `search` is the `Search` passed below, alive for the whole enumeration,
+        // and only this callback uses it, on this thread.
+        let search = unsafe { &mut *(search as *mut Search) };
+        if owner(window).is_some_and(|(_, pid)| pid == search.pid) {
+            search.found = true;
+            // Stop: found.
+            return 0;
+        }
+        1
+    }
+    let front_window = handle(front.window);
+    // A null parent would enumerate every top-level window of the desktop. Not knowing is
+    // owning: it can only refuse (`secure`, step 4).
+    if front_window.is_null() {
+        return true;
+    }
+    if owner(front_window).is_some_and(|(_, owner)| owner == pid) {
+        return true;
+    }
+    let mut search = Search { pid, found: false };
+    // SAFETY: the callback is a function of this crate with the right signature, and the
+    // parameter is a pointer to `search`, which outlives the call. `front_window` is not null,
+    // so only its own descendants are walked; no window is sent a message.
+    unsafe { EnumChildWindows(front_window, Some(visit), (&raw mut search) as LPARAM) };
+    search.found
 }
 
 /// True when process `pid` owns a window on the line of `control` inside `front`: one of its

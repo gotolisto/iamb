@@ -90,6 +90,25 @@
 //!   can order them. A request that arrives first finds the verdict `OwnWindow` (the form or
 //!   palette still has focus) and is refused at once; its values are still remembered, so
 //!   `ReopenLastForm` works.
+//! # Passwords (ADR-0032)
+//!
+//! In a password field (the verdict `Secure`), while neither paused nor composing, and only when
+//! some password in the snapshot has an abbreviation, keys are stored and matched against the
+//! passwords' abbreviations ([`Snapshot::password_matcher`]) instead of being dropped: snippets
+//! never match there. A match deletes the abbreviation and its delimiter and emits
+//! [`Action::TypePassword`]; the delimiter is not typed again. With no password abbreviation
+//! nothing typed in a password field is stored, as before.
+//!
+//! # Explicit requests (continued)
+//!
+//! - A password request (`PasswordRequest`, ADR-0032) is an explicit request with the opposite
+//!   rule: it runs with the verdict `Secure`, and with `Normal` only when the password allows
+//!   ordinary fields (`any_field`); otherwise it is dropped with
+//!   [`Reason::RefusedNotPasswordField`]. `Excluded`, `Unknown`, `OwnWindow` and composition
+//!   refuse it as above. It is held, cancelled and replaced like a palette pick, except that
+//!   any `FocusChanged` after its application is known cancels it, also one naming the same
+//!   application (another window of it may have taken the focus). It emits
+//!   [`Action::TypePassword`] and `Expanded`: the engine never sees the value.
 //! - A newer explicit request always replaces a held one, whatever happens to the newer one
 //!   (it may be held, run or be refused at once): the held one is dropped with
 //!   [`Reason::RequestCancelled`]. `Overflow` drops it the same way, and so does
@@ -301,13 +320,15 @@ enum Held {
     },
     /// `ReopenLastForm`.
     Reopen,
+    /// A password from the palette (ADR-0032).
+    Password { id: Id, any_field: bool },
 }
 
 /// What to do with an explicit request now.
 enum Gate {
     Run,
     Hold,
-    Refuse(SuspendReason),
+    Refuse(Reason),
 }
 
 struct FormSession {
@@ -394,6 +415,12 @@ impl Engine {
                     Some((held, Some(owner))) if owner != app => {
                         self.cancelled(&held, Some(app.clone()))
                     }
+                    // A password belongs to the window it was asked for, not only its
+                    // application: another window of the same application (a popup) taking the
+                    // focus before the verdict cancels it (ADR-0032).
+                    Some((held @ Held::Password { .. }, Some(_))) => {
+                        self.cancelled(&held, Some(app.clone()))
+                    }
                     Some((held, owner)) => {
                         self.held = Some((held, owner.or_else(|| Some(app.clone()))));
                         Vec::new()
@@ -448,6 +475,16 @@ impl Engine {
             Event::InjectionFinished { expansion, .. } => self.on_finished(expansion),
             Event::InjectionCancelled { expansion } => self.on_cancelled(expansion),
             Event::ExpandRequest { snippet } => self.explicit(Held::Expand(snippet), env),
+            Event::PasswordRequest {
+                password,
+                any_field,
+            } => self.explicit(
+                Held::Password {
+                    id: password,
+                    any_field,
+                },
+                env,
+            ),
             Event::FormSubmitted { session, values } => self.on_submitted(session, values, env),
             Event::FormCancelled { session } => {
                 if self.form.take_if(|s| s.id == session).is_some() {
@@ -564,7 +601,8 @@ impl Engine {
     // -----------------------------------------------------------------------------------------
 
     fn on_char(&mut self, ch: char, key: Option<KeyName>, env: &dyn Environment) -> Vec<Action> {
-        if self.is_suspended() {
+        let passwords = self.listens_for_passwords();
+        if self.is_suspended() && !passwords {
             return Vec::new();
         }
         match &mut self.flight {
@@ -577,9 +615,17 @@ impl Engine {
             None => {}
         }
         self.buffer.push(ch);
-        let Some(m) = self.snapshot.matcher().lookup(&self.buffer) else {
+        let matcher = if passwords {
+            self.snapshot.password_matcher()
+        } else {
+            self.snapshot.matcher()
+        };
+        let Some(m) = matcher.lookup(&self.buffer) else {
             return Vec::new();
         };
+        if passwords {
+            return self.type_password(m.snippet, m.backspaces());
+        }
         if self.form.is_some() {
             self.buffer.clear();
             return diagnostic(Diagnostic::new(Reason::FormOpen).with_snippet(m.snippet));
@@ -599,7 +645,7 @@ impl Engine {
     }
 
     fn on_backspace(&mut self) -> Vec<Action> {
-        if self.is_suspended() {
+        if self.is_suspended() && !self.listens_for_passwords() {
             return Vec::new();
         }
         match &mut self.flight {
@@ -626,7 +672,8 @@ impl Engine {
     }
 
     fn on_boundary(&mut self, kind: BoundaryKind, env: &dyn Environment) -> Vec<Action> {
-        if self.is_suspended() {
+        let passwords = self.listens_for_passwords();
+        if self.is_suspended() && !passwords {
             return Vec::new();
         }
         match self.flight {
@@ -641,7 +688,12 @@ impl Engine {
             && !self.snapshot.settings().delimiters.contains(d)
         {
             // Enter and Tab do not expand (ADR-0026); say so when they would have.
-            let missed = self.snapshot.matcher().delimited_at_caret(&self.buffer);
+            let matcher = if passwords {
+                self.snapshot.password_matcher()
+            } else {
+                self.snapshot.matcher()
+            };
+            let missed = matcher.delimited_at_caret(&self.buffer);
             self.buffer.clear();
             return missed.map_or_else(Vec::new, |snippet| {
                 diagnostic(Diagnostic::new(Reason::NotADelimiter).with_snippet(snippet))
@@ -773,13 +825,29 @@ impl Engine {
     }
 
     /// Whether an explicit request runs now, waits for the focus verdict or is refused.
-    fn gate(&self) -> Gate {
+    ///
+    /// A password runs where everything else is refused, in a secure field, and in an ordinary
+    /// field only when the user allowed it (ADR-0032).
+    fn gate(&self, request: &Held) -> Gate {
         if self.composing {
-            return Gate::Refuse(SuspendReason::Composing);
+            return Gate::Refuse(Reason::RefusedSuspended(SuspendReason::Composing));
         }
-        match self.focus {
-            Focus::Awaiting => Gate::Hold,
-            Focus::Verdict(state) => SuspendReason::of(state).map_or(Gate::Run, Gate::Refuse),
+        let Focus::Verdict(state) = self.focus else {
+            return Gate::Hold;
+        };
+        match (request, state) {
+            (Held::Password { .. }, SecureState::Secure)
+            | (
+                Held::Password {
+                    any_field: true, ..
+                },
+                SecureState::Normal,
+            ) => Gate::Run,
+            (Held::Password { .. }, SecureState::Normal) => {
+                Gate::Refuse(Reason::RefusedNotPasswordField)
+            }
+            _ => SuspendReason::of(state)
+                .map_or(Gate::Run, |r| Gate::Refuse(Reason::RefusedSuspended(r))),
         }
     }
 
@@ -794,12 +862,12 @@ impl Engine {
         // one the focus is in now.
         let owner = match &request {
             Held::Submit { session, .. } => session.app.clone().or_else(|| self.app.clone()),
-            Held::Expand(_) | Held::Reopen => self.app.clone(),
+            Held::Expand(_) | Held::Reopen | Held::Password { .. } => self.app.clone(),
         };
         let elsewhere = matches!((&owner, &self.app), (Some(o), Some(a)) if o != a);
-        match self.gate() {
+        match self.gate(&request) {
             Gate::Refuse(reason) => {
-                let mut d = Diagnostic::new(Reason::RefusedSuspended(reason));
+                let mut d = Diagnostic::new(reason);
                 d.snippet = self.held_snippet(&request);
                 d.app.clone_from(&self.app);
                 out.push(Action::Diagnostic(d));
@@ -812,6 +880,7 @@ impl Engine {
                 Held::Expand(snippet) => self.on_request(snippet, env),
                 Held::Submit { session, values } => self.submit(&session, &values),
                 Held::Reopen => self.on_reopen(env),
+                Held::Password { id, .. } => self.type_password(id, 0),
             }),
         }
         out
@@ -831,7 +900,51 @@ impl Engine {
             Held::Expand(snippet) => Some(*snippet),
             Held::Submit { session, .. } => Some(session.snippet),
             Held::Reopen => self.last_form,
+            Held::Password { id, .. } => Some(*id),
         }
+    }
+
+    /// Whether keys typed now are matched against the passwords' abbreviations (ADR-0032): in a
+    /// password field, while not paused or composing, and only when some password has an
+    /// abbreviation. Snippets are never matched there.
+    fn listens_for_passwords(&self) -> bool {
+        self.focus == Focus::Verdict(SecureState::Secure)
+            && !self.composing
+            && !self.paused
+            && self.snapshot.has_password_abbreviations()
+    }
+
+    /// Emits the expansion that types password `id` (ADR-0032): the typed abbreviation and its
+    /// delimiter deleted (`delete` Backspaces; none for a palette pick), one `TypePassword`,
+    /// closed by `Expanded`. The delimiter is not typed again, nothing is counted as saved, and
+    /// the buffer is left empty.
+    fn type_password(&mut self, id: Id, delete: usize) -> Vec<Action> {
+        if self.form.is_some() {
+            return diagnostic(Diagnostic::new(Reason::FormOpen).with_snippet(id));
+        }
+        if self.flight.is_some() {
+            return diagnostic(Diagnostic::new(Reason::InjectionBusy).with_snippet(id));
+        }
+        self.buffer.clear();
+        let expansion = ExpansionId::from_raw(self.next_expansion);
+        self.next_expansion += 1;
+        self.flight = Some(Flight::Pending {
+            id: expansion,
+            snippet: id,
+            typed_after: 0,
+            disturbed: false,
+        });
+        let mut out = Vec::with_capacity(3);
+        if delete > 0 {
+            out.push(Action::DeleteBack(delete));
+        }
+        out.push(Action::TypePassword { password: id });
+        out.push(Action::Expanded {
+            expansion,
+            snippet: id,
+            chars_saved: 0,
+        });
+        out
     }
 
     fn on_submitted(

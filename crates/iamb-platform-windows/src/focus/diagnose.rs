@@ -25,7 +25,7 @@ use std::time::Duration;
 use iamb_platform::FieldSecurity;
 
 use super::classify::{ControlKind, Detail, Framework, Observation, control_type};
-use super::inspect::TraceEvent;
+use super::inspect::{Inside, TraceEvent};
 
 /// The most characters of a name a program chose (an executable, a window class) that a line
 /// shows.
@@ -120,15 +120,33 @@ fn observation(observation: Observation) -> String {
                     has_focus,
                     window_root,
                     framework,
+                    inside,
                 },
         } => format!(
-            "{} password={} focus={} window's own={} framework={} process={process}",
+            "{} password={} focus={} window's own={} framework={} process={process}{}",
             type_name(control_type),
             yes(password),
             yes(has_focus),
             yes(window_root),
             framework_name(framework),
+            // Only said when it is so, so that the lines of every other answer stay as they were.
+            if inside { " found inside" } else { "" },
         ),
+    }
+}
+
+/// How looking inside went, in words.
+fn looked_inside(inside: Inside) -> String {
+    match inside {
+        Inside::NoWindow => "the window could not be read".to_owned(),
+        Inside::NotEngine => "not tried: no browser engine's window".to_owned(),
+        Inside::NoCondition => "the focus condition could not be made".to_owned(),
+        Inside::NoRoot => "no element for the window in front".to_owned(),
+        Inside::SearchFailed(n) => format!("search {n} failed"),
+        Inside::NothingFocused(n) => format!("search {n} found nothing with the focus"),
+        Inside::Found(n) => format!("the answer is what search {n} found"),
+        Inside::TooDeep => "still deeper after the last search".to_owned(),
+        Inside::OutOfTime(n) => format!("out of time before search {n}"),
     }
 }
 
@@ -193,6 +211,7 @@ pub(crate) fn trace_line(at: Duration, event: TraceEvent) -> String {
             took,
             after_question,
             late_by,
+            inside,
         } => {
             let _ = write!(
                 line,
@@ -207,6 +226,9 @@ pub(crate) fn trace_line(at: Duration, event: TraceEvent) -> String {
                 }
             }
             line.push_str(&observation(seen));
+            if let Some(inside) = inside {
+                let _ = write!(line, "; looked inside: {}", looked_inside(inside));
+            }
         }
         TraceEvent::LateTaken(age) => {
             let _ = write!(line, " late    answer taken, {} ms old", ms(age));
@@ -357,6 +379,7 @@ mod tests {
                 has_focus: true,
                 window_root: false,
                 framework: Framework::Chrome,
+                inside: false,
             },
         };
         assert_eq!(
@@ -367,6 +390,7 @@ mod tests {
                     took: Duration::from_millis(180),
                     after_question: Duration::from_millis(182),
                     late_by: Some(Duration::from_millis(82)),
+                    inside: None,
                 }
             ),
             "[   1.500s] uia     call 180 ms, answer 182 ms after the question, LATE by 82 ms: \
@@ -380,10 +404,39 @@ mod tests {
                     took: Duration::from_millis(3),
                     after_question: Duration::from_millis(3),
                     late_by: None,
+                    inside: None,
                 }
             )
             .ends_with("in time: the call failed")
         );
+        // Where looking inside stopped, after the answer.
+        assert!(
+            trace_line(
+                Duration::ZERO,
+                TraceEvent::Probed {
+                    observation: Observation::Failed,
+                    took: Duration::from_millis(3),
+                    after_question: Duration::from_millis(3),
+                    late_by: None,
+                    inside: Some(Inside::NothingFocused(1)),
+                }
+            )
+            .ends_with(
+                "in time: the call failed; looked inside: search 1 found nothing with the focus"
+            )
+        );
+        for (inside, said) in [
+            (Inside::NoWindow, "the window could not be read"),
+            (Inside::NotEngine, "not tried: no browser engine's window"),
+            (Inside::NoCondition, "the focus condition could not be made"),
+            (Inside::NoRoot, "no element for the window in front"),
+            (Inside::SearchFailed(2), "search 2 failed"),
+            (Inside::Found(3), "the answer is what search 3 found"),
+            (Inside::TooDeep, "still deeper after the last search"),
+            (Inside::OutOfTime(1), "out of time before search 1"),
+        ] {
+            assert_eq!(looked_inside(inside), said);
+        }
         assert!(
             trace_line(
                 Duration::ZERO,

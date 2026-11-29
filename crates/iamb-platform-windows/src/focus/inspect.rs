@@ -88,6 +88,35 @@ pub(crate) struct Probed {
     pub(crate) chosen: Instant,
     /// How long the calls into the application took (for `--diagnose-focus`).
     pub(crate) took: Duration,
+    /// How looking inside went, when it was tried (`uia`, "Looking inside"; for
+    /// `--diagnose-focus`).
+    pub(crate) inside: Option<Inside>,
+}
+
+/// How looking inside the window in front went (`uia`, "Looking inside"): only for
+/// `--diagnose-focus`, so that a window that stays unknown says where the search stopped.
+/// Searches are counted from 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Inside {
+    /// The focused element's window handle could not be read.
+    NoWindow,
+    /// Neither the element's window nor the control with the keyboard focus is a browser
+    /// engine's: nothing was looked inside.
+    NotEngine,
+    /// The condition "`HasKeyboardFocus` is true" could not be made.
+    NoCondition,
+    /// The window in front could not be found, or UI Automation gave no element for it.
+    NoRoot,
+    /// Search number `n` failed.
+    SearchFailed(u8),
+    /// Search number `n` found nothing with the focus.
+    NothingFocused(u8),
+    /// The answer is the element found by search number `n`.
+    Found(u8),
+    /// The last search still found something deeper.
+    TooDeep,
+    /// The time ran out before search number `n`.
+    OutOfTime(u8),
 }
 
 /// What the inspection reports to a tracer (`diagnose`): durations and kinds, never content.
@@ -103,6 +132,8 @@ pub(crate) enum TraceEvent {
         after_question: Duration,
         /// The question had stopped waiting: this is a late answer, arriving this long after.
         late_by: Option<Duration>,
+        /// How looking inside went, when it was tried.
+        inside: Option<Inside>,
     },
     /// A late answer served a question, this long after its element was chosen.
     LateTaken(Duration),
@@ -562,6 +593,7 @@ impl<S: ProbeSource> Inspector<S> {
                             took: probed.took,
                             after_question: probed.chosen.saturating_duration_since(job.asked),
                             late_by: gave_up.map(|at| probed.chosen.saturating_duration_since(at)),
+                            inside: probed.inside,
                         });
                     }
                 }
@@ -704,6 +736,7 @@ pub(crate) mod fake {
                 observation,
                 chosen: Instant::now(),
                 took: started.elapsed(),
+                inside: None,
             };
             match step {
                 Some(Step::Answer(observation)) => now(observation),
@@ -718,6 +751,7 @@ pub(crate) mod fake {
                         observation,
                         chosen,
                         took: started.elapsed(),
+                        inside: None,
                     }
                 }
                 Some(Step::Slow(took, observation)) => {
