@@ -10,6 +10,7 @@
 //! | --- | --- |
 //! | Text and formatting | the HTML as the core wrote it, and the plain-text version |
 //! | An image (PNG, JPEG, GIF, WebP) | embedded in the HTML as a `data:` URI |
+//! | An image that is all the content | the same, and the image file itself, offered as a file list like a lone media file (messengers paste an image from the file, not from the HTML) |
 //! | A media file (PDF, MP4, MP3, WAV) among other content | its name (the alt text) in the HTML |
 //! | A media file that is all the content | its name in the HTML and the file itself, offered as a file list (a copy named after the alt text in `run/paste/<sha256>/`, which the worker empties at start) |
 //!
@@ -123,6 +124,14 @@ pub fn resolve_content(
         out.push_str(&html[at..tag.range.start]);
         match attachments::sniff(&bytes) {
             Some(mime) if attachments::is_image(mime) => {
+                // A lone image is also offered as a file: WhatsApp and Telegram paste an image
+                // from a file, and ignore the HTML (Telegram pastes the alt text instead).
+                if lone && let Some(ext) = attachments::image_extension_for(mime) {
+                    let name = offered_name(&unescape_html(tag.alt), ext);
+                    if let Some(path) = offer(&tag.sha, &name, &bytes) {
+                        files.push(path);
+                    }
+                }
                 out.push_str("<img src=\"data:");
                 out.push_str(mime);
                 out.push_str(";base64,");
@@ -194,6 +203,7 @@ fn offered_name(alt: &str, ext: &str) -> String {
     if base.is_empty() {
         base.push_str(match ext {
             "pdf" => "document",
+            "png" | "jpg" | "gif" | "webp" => "image",
             "mp4" => "video",
             _ => "audio",
         });
@@ -312,8 +322,45 @@ mod tests {
         assert_eq!(out.text.as_deref(), Some("Hi Logo & co"));
         assert!(
             out.files.is_empty(),
-            "a lone image is not offered as a file"
+            "an image among other text is not offered as a file"
         );
+    }
+
+    #[test]
+    fn a_lone_image_is_also_a_file_for_apps_that_ignore_html() {
+        // WhatsApp and Telegram read a pasted image from a file (or bitmap), never from the
+        // HTML's data URI; Telegram took the alt text instead.
+        for (bytes, ext) in [
+            (png(), "png"),
+            (b"\xff\xd8\xff\xe0 jpeg".to_vec(), "jpg"),
+            (b"GIF89a gif".to_vec(), "gif"),
+            (b"RIFF\0\0\0\0WEBPVP8 ".to_vec(), "webp"),
+        ] {
+            let sha = sha_of(&bytes);
+            let html = format!("<p><img src=\"attachment:{sha}\" alt=\"shut.up\"></p>");
+            let content = ClipboardContent::rich("shut.up", html);
+            let mut offered = Vec::new();
+            let out = resolve_content(&content, &mut |_| Some(bytes.clone()), &mut |s, n, _| {
+                offered.push((*s, n.to_owned()));
+                Some(PathBuf::from(format!("/run/paste/{s}/{n}")))
+            })
+            .expect("resolves");
+            assert_eq!(offered, [(sha, format!("shut_up.{ext}"))]);
+            assert_eq!(out.files.len(), 1, "{ext}");
+            // The HTML still carries the image, for Word, Gmail, Google Docs.
+            assert!(out.html.expect("html").contains("<img src=\"data:image/"));
+        }
+
+        // Among other content it is embedded only.
+        let bytes = png();
+        let sha = sha_of(&bytes);
+        let html = format!("<p>See <img src=\"attachment:{sha}\" alt=\"x\"></p>");
+        let content = ClipboardContent::rich("See x", html);
+        let out = resolve_content(&content, &mut |_| Some(bytes.clone()), &mut |_, _, _| {
+            panic!("not offered")
+        })
+        .expect("resolves");
+        assert!(out.files.is_empty());
     }
 
     #[test]

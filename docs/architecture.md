@@ -1070,7 +1070,8 @@ version 1 and never interprets it. The frame:
   the other way under the same path scheme.
 - When a rich snippet is expanded, the service resolves `attachment:` references while it builds the
   clipboard content: HTML with images embedded as data URIs, plus plain text; a snippet that is only
-  one media file is also offered as a file (a copy named after it in `run/paste/`, emptied when the
+  one media file or one image is also offered as a file (WhatsApp and Telegram paste an image from a
+  file, not from HTML; a copy named after it in `run/paste/`, emptied when the
   worker starts). A missing attachment falls back to the plain-text rendering with a `Diagnostic`
   (`attachment_missing`). Task 3.8 keeps the bytes in `attachments/<profile id>/<sha256>`
   (`iamb-store::attachments`: types read from the bytes, images up to 5 MiB, media up to 25 MiB,

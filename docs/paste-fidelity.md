@@ -13,7 +13,7 @@ fixture snippets, what counts as a pass, and what CI checks without them.
 
 | OS | Formats written by the platform crate | Notes |
 | --- | --- | --- |
-| Windows | `CF_UNICODETEXT` (plain text, CR LF), `HTML Format` (the fragment inside `<html><body>` between `<!--StartFragment-->` and `<!--EndFragment-->`, with the byte offsets of `StartHTML`, `EndHTML`, `StartFragment`, `EndFragment` in its header), `CF_HDROP` for a lone media file; the three formats that keep it out of clipboard history | `iamb-platform-windows::clipboard` |
+| Windows | `CF_UNICODETEXT` (plain text, CR LF), `HTML Format` (the fragment inside `<html><body>` between `<!--StartFragment-->` and `<!--EndFragment-->`, with the byte offsets of `StartHTML`, `EndHTML`, `StartFragment`, `EndFragment` in its header), `CF_HDROP` for a lone media file or image; the three formats that keep it out of clipboard history | `iamb-platform-windows::clipboard` |
 | macOS | One item with `public.utf8-plain-text` and `public.html` (the fragment after `<meta charset="utf-8">`), one `public.file-url` item for a lone media file; the nspasteboard.org transient and concealed markers; this device only | `iamb-platform-macos::clipboard::layout` |
 
 Afterwards the user's clipboard is put back exactly as the plain-text paste path does (architecture
