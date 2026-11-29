@@ -131,7 +131,7 @@ pub fn extension_for(mime: &str) -> Option<&'static str> {
 }
 
 /// The file extension a lone image of type `mime` is offered with, as a file beside its HTML
-/// (apps such as WhatsApp and Telegram paste an image from a file, not from HTML): `None` for a
+/// (messengers paste an image from a file, not from HTML): `None` for a
 /// type that is not one of [`IMAGE_TYPES`].
 #[must_use]
 pub fn image_extension_for(mime: &str) -> Option<&'static str> {

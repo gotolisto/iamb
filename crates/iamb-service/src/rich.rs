@@ -10,7 +10,7 @@
 //! | --- | --- |
 //! | Text and formatting | the HTML as the core wrote it, and the plain-text version |
 //! | An image (PNG, JPEG, GIF, WebP) | embedded in the HTML as a `data:` URI |
-//! | An image that is all the content | the same, and the image file itself, offered as a file list like a lone media file (WhatsApp and Telegram paste from the file, not from the HTML) |
+//! | An image that is all the content | the same, and the image file itself, offered as a file list like a lone media file (messengers paste an image from the file, not from the HTML) |
 //! | A media file (PDF, MP4, MP3, WAV) among other content | its name (the alt text) in the HTML |
 //! | A media file that is all the content | its name in the HTML and the file itself, offered as a file list (a copy named after the alt text in `run/paste/<sha256>/`, which the worker empties at start) |
 //!
