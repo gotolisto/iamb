@@ -10,6 +10,9 @@
 //! at each of the next three, then flat at 57–60 MB; a window of two edits reports that climb as
 //! a leak of 20 MB.
 //!
+//! `leak-slope` extrapolates over the whole run, so it only uses lives that stay settled for at
+//! least `W`; shorter stretches are too noisy to extrapolate from.
+//!
 //! Both leak rules treat the first `W` of every process life as warm-up, as §5.2 does for rule 1:
 //! rule 2 compares the last `W` with the first `W` after the warm-up (`[W, 2W]` of the life;
 //! hour 2 in the lab) rather than with the warm-up itself, which would charge the climb above to
@@ -26,7 +29,7 @@
 //! | --- | --- |
 //! | `no-unexpected-exit` | The supervisor never exited and the worker never restarted, apart from the injected kills |
 //! | `restart-under-2s` | Every injected kill recovered (control endpoint, IPC `Health`, a probe expansion) in under 2 s |
-//! | `leak-slope` | Per process: the least-squares slope of memory over time, pooled within each worker life (a kill resets the worker's memory), from `W` after the start of each life, times `D − W`, is under 5 MB |
+//! | `leak-slope` | Per process: the least-squares slope of memory over time, pooled within each worker life (a kill resets the worker's memory), from `W` after the start of each life, over the lives that stay settled for at least `W` (none: skipped, `leak-window` still runs), times `D − W`, is under 5 MB |
 //! | `leak-window` | Per process, within one worker life (the last, else the longest long enough): mean memory of the life's last `V` minus mean of its first `V` after warm-up (`V = W`, shorter in short lives) is under 5 MB |
 //! | `handles-threads-flat` | Per process: handle and thread counts stay within the range of the first `W`, give or take `max(2, 10%)`, except within `W` after a restart |
 //! | `expansion-correctness` | At least 99.9% of the checked expansions left exactly the expected text |
@@ -200,8 +203,11 @@ fn f(n: u64) -> f64 {
     n as f64
 }
 
-/// Pooled within-life least-squares slope, KiB per ms, of `(life, t, y)` points.
-fn pooled_slope(points: &[(u32, f64, f64)]) -> Option<f64> {
+/// Pooled within-life least-squares slope, KiB per ms, of `(life, t, y)` points. A life counts
+/// only if its points span at least `min_span_ms`: the slope is extrapolated over the whole run,
+/// so a few samples from a short stretch turn ordinary wobble into a "leak" (a CI run measured
+/// 10 MB from lives of four minutes whose memory sat between 52 and 57 MB).
+fn pooled_slope(points: &[(u32, f64, f64)], min_span_ms: f64) -> Option<f64> {
     let mut lives: Vec<u32> = points.iter().map(|p| p.0).collect();
     lives.sort_unstable();
     lives.dedup();
@@ -209,6 +215,12 @@ fn pooled_slope(points: &[(u32, f64, f64)]) -> Option<f64> {
     for life in lives {
         let group: Vec<&(u32, f64, f64)> = points.iter().filter(|p| p.0 == life).collect();
         if group.len() < 2 {
+            continue;
+        }
+        let (lo, hi) = group.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+            (lo.min(p.1), hi.max(p.1))
+        });
+        if hi - lo < min_span_ms {
             continue;
         }
         let n = f(u64::try_from(group.len()).unwrap_or(1));
@@ -367,7 +379,7 @@ pub fn evaluate(e: &Evidence) -> Vec<RuleResult> {
                 Some((process.life(s).0, f(s.t_ms), f(m)))
             })
             .collect();
-        out.push(match pooled_slope(&points) {
+        out.push(match pooled_slope(&points, f(w)) {
             Some(slope) => {
                 let growth = slope * f(d.saturating_sub(w));
                 RuleResult::new(
@@ -389,7 +401,11 @@ pub fn evaluate(e: &Evidence) -> Vec<RuleResult> {
             None => RuleResult::new(
                 format!("leak-slope [{name}]"),
                 Verdict::Skipped,
-                format!("{} usable samples", points.len()),
+                format!(
+                    "{} usable samples, no life settled for {} s",
+                    points.len(),
+                    w / 1000
+                ),
                 "< 5120 KiB",
             ),
         });
@@ -597,37 +613,55 @@ mod tests {
 
     #[test]
     fn a_kill_resetting_memory_neither_hides_a_leak_nor_fakes_one() {
-        // A leak of 300 KiB/min that each restart resets: the pooled slope still sees it.
-        let mut samples = Vec::new();
-        for m in 0..=30_u64 {
-            let start = m / 10 * 10;
-            let life = u32::try_from(m / 10 + 1).expect("small");
-            samples.push(sample(
-                m * 60,
-                life,
-                start * 60,
-                2000,
-                9000 + (m - start) * 300,
-            ));
-        }
-        let r = evaluate(&evidence(samples));
+        // A leak of 300 KiB/min in a 20-minute life, then a kill: the slope still sees it.
+        let leaking: Vec<Sample> = (0..=30_u64)
+            .map(|m| {
+                if m < 20 {
+                    sample(m * 60, 1, 0, 2000, 9000 + m * 300)
+                } else {
+                    sample(m * 60, 2, 20 * 60, 2000, 9000)
+                }
+            })
+            .collect();
+        let r = evaluate(&evidence(leaking));
         assert_eq!(verdict(&r, "leak-slope [worker]"), Verdict::Fail);
 
         // Flat lives at different levels: no slope.
-        let samples: Vec<Sample> = (0..=30)
+        let flat: Vec<Sample> = (0..=30_u64)
             .map(|m| {
-                let life = u32::try_from(m / 10 + 1).expect("small");
-                sample(
-                    m * 60,
-                    life,
-                    m / 10 * 600,
-                    2000,
-                    9000 + u64::from(life) * 100,
-                )
+                if m < 20 {
+                    sample(m * 60, 1, 0, 2000, 9000)
+                } else {
+                    sample(m * 60, 2, 20 * 60, 2000, 21_000)
+                }
+            })
+            .collect();
+        let r = evaluate(&evidence(flat));
+        assert_eq!(verdict(&r, "leak-slope [worker]"), Verdict::Pass);
+    }
+
+    #[test]
+    fn wobble_in_short_settled_stretches_is_not_extrapolated_into_a_leak() {
+        // The CI shape: kills at 11.5 and 18.5 minutes, so each life settles for four minutes at most (W = 7.5
+        // minutes is warm-up). Memory wobbles 52-57 MB with a slight upward tilt in each.
+        let samples: Vec<Sample> = (0..=60_u64)
+            .map(|h| {
+                let t = h * 30;
+                let (life, start) = match t {
+                    0..690 => (1, 0),
+                    690..1110 => (2, 690),
+                    _ => (3, 1110),
+                };
+                let wobble = if h % 2 == 0 { 0 } else { 4000 };
+                sample(t, life, start, 2000, 52_000 + wobble + (t - start) * 3)
             })
             .collect();
         let r = evaluate(&evidence(samples));
-        assert_eq!(verdict(&r, "leak-slope [worker]"), Verdict::Pass);
+        assert_eq!(
+            verdict(&r, "leak-slope [worker]"),
+            Verdict::Skipped,
+            "{r:#?}"
+        );
     }
 
     /// Lives of fifteen minutes, each flat at `level(life)` KiB.
@@ -647,7 +681,8 @@ mod tests {
             if l == 1 { 9000 } else { 9000 + 12_000 }
         })));
         assert_eq!(verdict(&r, "leak-window [worker]"), Verdict::Pass);
-        assert!(r.iter().all(|x| x.verdict == Verdict::Pass), "{r:#?}");
+        // Lives of 15 minutes settle for 6 minutes (W = 7.5), too short for the slope.
+        assert!(r.iter().all(|x| x.verdict != Verdict::Fail), "{r:#?}");
     }
 
     #[test]
