@@ -1,0 +1,33 @@
+[package]
+name = "iamb-ffi"
+description = "Bindings of the pure engine for Android (and later iOS): the keyboard's expansion hook."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+# cdylib: the .so the Android app loads. staticlib: for iOS later. lib: for `cargo test`.
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[features]
+# Builds the `uniffi-bindgen` tool that writes the Kotlin bindings (see apps/android/README.md).
+cli = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[dependencies]
+iamb-core = { path = "../iamb-core" }
+uniffi = "0.33.0"
+
+# The generated bindings contain `unsafe`, which the workspace forbids outside the platform
+# crates (docs/architecture.md section 2). This crate therefore does not inherit the workspace
+# lints. Needs an owner decision and an ADR before it lands on main; see docs/android-spike.md.
+[lints.rust]
+missing_docs = "warn"
