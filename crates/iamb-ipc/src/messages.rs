@@ -31,6 +31,7 @@ use std::path::PathBuf;
 
 use iamb_core::engine::{Action, Diagnostic};
 use iamb_core::model::{Folder, Id, Sha256, Snippet, SyncMeta, Tag, Timestamp};
+use iamb_core::password::Password;
 use iamb_core::sync::{
     AccessRemoval, AccessRoot, AckOutcome, ApplyMode, ApplyStatus, Change, KeptChange, LostLine,
     OpResult, OutboxPhase, ReconcileScope, RemoteRow, RowRef, SyncInfo,
@@ -527,6 +528,11 @@ pub enum WireAction {
         /// Milliseconds.
         ms: u32,
     },
+    /// A password would be typed (ADR-0032); its value is never on the wire.
+    TypePassword {
+        /// The password.
+        password: Id,
+    },
     /// A fill-in form would be shown.
     ShowForm {
         /// The form session.
@@ -563,6 +569,7 @@ impl fmt::Debug for WireAction {
             }
             Self::MoveCaretBack { n } => write!(f, "MoveCaretBack({n})"),
             Self::Wait { ms } => write!(f, "Wait({ms})"),
+            Self::TypePassword { password } => write!(f, "TypePassword({password})"),
             Self::ShowForm { session, .. } => write!(f, "ShowForm({session})"),
             Self::Expanded { expansion, .. } => write!(f, "Expanded({expansion})"),
             Self::Diagnostic { diagnostic } => write!(f, "Diagnostic({})", diagnostic.code),
@@ -596,6 +603,9 @@ impl WireAction {
             },
             Action::MoveCaretBack(n) => Self::MoveCaretBack { n: *n },
             Action::Wait(ms) => Self::Wait { ms: *ms },
+            Action::TypePassword { password } => Self::TypePassword {
+                password: *password,
+            },
             Action::ShowForm {
                 session,
                 snippet,
@@ -1304,11 +1314,50 @@ pub enum RequestBody {
         /// The folder of the snippet that will use it.
         folder: Id,
     },
+
+    // ---- Passwords (ADR-0032; the UI host only) ---------------------------------------------
+    /// Every password, without values. → [`ResponseBody::Passwords`]
+    ListPasswords {},
+    /// Adds a password (no `id`) or changes one. A new password needs a `value`; without one
+    /// an existing password keeps its value. The value goes to the system's secret store and
+    /// never comes back. → [`ResponseBody::Passwords`] with the row written. Refused with
+    /// `invalid` for a label or value that breaks the rules of `iamb_core::password`, and with
+    /// `not_found` for an `id` that is not there.
+    PutPassword {
+        /// The password to change; absent for a new one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<Id>,
+        /// Its label.
+        label: String,
+        /// What typed in a password field types it (ADR-0032); absent for none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        abbreviation: Option<String>,
+        /// It may be typed into an ordinary field too.
+        any_field: bool,
+        /// The new value.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Secret<String>>,
+    },
+    /// Removes a password and its value. → [`ResponseBody::Done`]
+    DeletePassword {
+        /// The password.
+        id: Id,
+    },
+    /// Types a password at the focus (a palette pick), once the focus change for `focus` has
+    /// reached the engine, and only into a password field unless the password allows any
+    /// field. → [`ResponseBody::Done`]; a refusal comes as a diagnostic, as for `ExpandSnippet`.
+    TypePassword {
+        /// The password.
+        id: Id,
+        /// The window to type into; the focused one when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        focus: Option<FocusRef>,
+    },
 }
 
 impl RequestBody {
     /// Every request name, in declaration order (the golden tests cover each).
-    pub const NAMES: [&'static str; 63] = [
+    pub const NAMES: [&'static str; 67] = [
         "list_folders",
         "list_snippets",
         "get_snippet",
@@ -1372,6 +1421,10 @@ impl RequestBody {
         "put_attachment",
         "recent_snippets",
         "reset_usage",
+        "list_passwords",
+        "put_password",
+        "delete_password",
+        "type_password",
     ];
 
     /// The request's name on the wire (its `type`), for logs.
@@ -1441,6 +1494,10 @@ impl RequestBody {
             Self::SignedOut { .. } => "signed_out",
             Self::ForeignFolders {} => "foreign_folders",
             Self::PutAttachment { .. } => "put_attachment",
+            Self::ListPasswords {} => "list_passwords",
+            Self::PutPassword { .. } => "put_password",
+            Self::DeletePassword { .. } => "delete_password",
+            Self::TypePassword { .. } => "type_password",
         }
     }
 
@@ -1481,14 +1538,18 @@ impl RequestBody {
             | Self::FormSubmit { .. }
             | Self::FormCancel { .. }
             | Self::ReopenLastForm { .. }
-            | Self::PanelFocus { .. } => Group::Forms,
+            | Self::PanelFocus { .. }
+            | Self::TypePassword { .. } => Group::Forms,
             Self::ParseTemplate { .. } | Self::RenderPreview { .. } => Group::Templates,
             Self::RecentDiagnostics {} => Group::Diagnostics,
             Self::GetSettings {}
             | Self::PutSetting { .. }
             | Self::ListExclusions {}
             | Self::PutExclusion { .. }
-            | Self::ResetUsage {} => Group::Settings,
+            | Self::ResetUsage {}
+            | Self::ListPasswords {}
+            | Self::PutPassword { .. }
+            | Self::DeletePassword { .. } => Group::Settings,
             Self::OutboxRead { .. }
             | Self::OutboxAck { .. }
             | Self::ApplyRemote { .. }
@@ -1740,11 +1801,16 @@ pub enum ResponseBody {
         /// The attachment.
         attachment: WireAttachment,
     },
+    /// Passwords, without values (ADR-0032).
+    Passwords {
+        /// The passwords.
+        passwords: Vec<Password>,
+    },
 }
 
 impl ResponseBody {
     /// Every response name, in declaration order.
-    pub const NAMES: [&'static str; 32] = [
+    pub const NAMES: [&'static str; 33] = [
         "done",
         "folders",
         "snippets",
@@ -1777,6 +1843,7 @@ impl ResponseBody {
         "snippet_summaries",
         "abbreviation_check",
         "attachment",
+        "passwords",
     ];
 
     /// The response's name on the wire (its `type`), for logs.
@@ -1815,6 +1882,7 @@ impl ResponseBody {
             Self::SnippetSummaries { .. } => "snippet_summaries",
             Self::AbbreviationCheck { .. } => "abbreviation_check",
             Self::Attachment { .. } => "attachment",
+            Self::Passwords { .. } => "passwords",
         }
     }
 }

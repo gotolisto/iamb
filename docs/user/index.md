@@ -22,6 +22,7 @@ Read more:
 - [Snippets](snippets.md): create, organise and turn snippets on or off.
 - [Templates](templates.md): insert dates, fill-in fields and other parts.
 - [Search](search.md): find a snippet without its abbreviation.
+- [Passwords](passwords.md): keep passwords and type them into password fields.
 - [Settings](settings.md): every setting, with its default.
 - [Command line](cli.md): manage the library from a terminal.
 

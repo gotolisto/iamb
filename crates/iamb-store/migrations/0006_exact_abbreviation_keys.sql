@@ -1,4 +1,4 @@
--- Migration 4: a snippet whose case mode is `exact` claims its own spelling of the abbreviation.
+-- Migration 6: a snippet whose case mode is `exact` claims its own spelling of the abbreviation.
 --
 -- Until now every snippet claimed the case-folded abbreviation, so `Tyy` and `tyy` could not both
 -- exist even when both were `exact` and could only ever fire on their own spelling.

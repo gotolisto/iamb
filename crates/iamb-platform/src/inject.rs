@@ -71,7 +71,7 @@ impl InjectionStep {
     ///
     /// # Errors
     ///
-    /// The action itself, when it is `ShowForm`, `Expanded` or `Diagnostic`.
+    /// The action itself, when it is `ShowForm`, `Expanded`, `Diagnostic` or `TypePassword`.
     pub fn from_action(action: Action) -> Result<Self, Action> {
         Ok(match action {
             Action::DeleteBack(n) => Self::DeleteBack(n),
@@ -84,7 +84,12 @@ impl InjectionStep {
             Action::PressKey { key, shift, times } => Self::PressKey { key, shift, times },
             Action::MoveCaretBack(n) => Self::MoveCaretBack(n),
             Action::Wait(ms) => Self::Wait(ms),
-            other @ (Action::ShowForm { .. } | Action::Expanded { .. } | Action::Diagnostic(_)) => {
+            // A password's value is not in the action: the service puts it in place of this
+            // action before it splits the actions (ADR-0032). One left here types nothing.
+            other @ (Action::ShowForm { .. }
+            | Action::Expanded { .. }
+            | Action::Diagnostic(_)
+            | Action::TypePassword { .. }) => {
                 return Err(other);
             }
         })

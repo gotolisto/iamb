@@ -22,6 +22,7 @@ import {
   copy,
   currentOs,
   editAction,
+  isPassword,
   itemsFor,
   jump,
   keysFor,
@@ -76,6 +77,7 @@ function rowLabel(item: Item, index: number, total: number): string {
       return `${copy.newSnippet(item.label)}, ${copy.badgeNew}, ${position}`;
     case "hit": {
       const row = item.hit.row;
+      if (isPassword(row)) return `${titleOf(item.hit)}, ${copy.password}, ${position}`;
       const parts = [titleOf(item.hit), `abbreviation ${speakAbbreviation(row.abbreviation)}`];
       if (asksForValues(row)) parts.push("asks for values");
       if (!row.enabled) parts.push("off");
@@ -132,6 +134,7 @@ function ItemRow({
     body = (
       <>
         <span className="pl-nm">
+          {isPassword(row) && <Icon name="lock" />}
           {asksForValues(row) && (
             <span className="pl-ask" title={copy.asks}>
               <Icon name="field" title={copy.asks} />
@@ -496,11 +499,16 @@ export function PaletteView({
       : [
           copy.results(hitCount),
           ...(item?.kind === "hit"
-            ? [titleOf(item.hit), `abbreviation ${speakAbbreviation(item.hit.row.abbreviation)}`]
+            ? [
+                titleOf(item.hit),
+                isPassword(item.hit.row)
+                  ? copy.password
+                  : `abbreviation ${speakAbbreviation(item.hit.row.abbreviation)}`,
+              ]
             : []),
         ].join(", ");
   const verb = item ? copy.verb[verbOf(item, open.ownWindow)] : null;
-  const canEdit = item?.kind === "hit";
+  const canEdit = item?.kind === "hit" && !isPassword(item.hit.row);
 
   return (
     <div className="pl-root">

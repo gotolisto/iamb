@@ -130,6 +130,20 @@ pub fn extension_for(mime: &str) -> Option<&'static str> {
         .map(|(_, ext)| *ext)
 }
 
+/// The file extension a lone image of type `mime` is offered with, as a file beside its HTML
+/// (messengers paste an image from a file, not from HTML): `None` for a
+/// type that is not one of [`IMAGE_TYPES`].
+#[must_use]
+pub fn image_extension_for(mime: &str) -> Option<&'static str> {
+    match mime {
+        "image/png" => Some("png"),
+        "image/jpeg" => Some("jpg"),
+        "image/gif" => Some("gif"),
+        "image/webp" => Some("webp"),
+        _ => None,
+    }
+}
+
 /// The size limit for a media type.
 #[must_use]
 pub fn limit_for(mime: &str) -> u64 {

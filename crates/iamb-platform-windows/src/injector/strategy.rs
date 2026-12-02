@@ -237,13 +237,36 @@ pub(crate) const BUILT_IN: &[BuiltIn] = &[
     // send half of it.
     BuiltIn {
         apps: &[
-            "slack", "teams", "ms-teams", "discord", "signal", "telegram", "whatsapp",
+            "slack",
+            "teams",
+            "ms-teams",
+            "discord",
+            "signal",
+            "telegram",
+            "whatsapp",
+            // WhatsApp for Windows as the Microsoft Store installs it (seen in the focus
+            // diagnosis on a real machine).
+            "whatsapp.root",
         ],
         patch: Patch {
             line_break: Some(LineBreak::ShiftEnter),
             ..Patch::EMPTY
         },
         why: "chat clients: Enter sends the message, Shift+Enter starts a new line",
+    },
+    // Notepad (the Windows 11 one, a rich edit control behind text services) drops and
+    // repeats characters when Unicode keys arrive at full speed: `a.mindriukov@gmail.com`
+    // came out ending in `mmm`. Measured on a real machine: 15 ms and 20 ms between keys
+    // still lost characters, 25 ms typed 5 of 5 correctly. Long snippets still paste (above
+    // the paste threshold), which Notepad reads fine.
+    BuiltIn {
+        apps: &["notepad"],
+        patch: Patch {
+            key_delay_ms: Some(25),
+            ..Patch::EMPTY
+        },
+        why: "notepad: characters typed at full speed are dropped or repeated; 25 ms between \
+              keys",
     },
 ];
 
@@ -363,7 +386,7 @@ mod tests {
     #[test]
     fn unknown_and_absent_applications_get_the_default() {
         let table = StrategyTable::new();
-        assert_eq!(resolve(&table, "notepad.exe"), Strategy::DEFAULT);
+        assert_eq!(resolve(&table, "myeditor.exe"), Strategy::DEFAULT);
         assert_eq!(
             table.resolve(None, &InjectionOverrides::default()),
             Strategy::DEFAULT
@@ -425,11 +448,39 @@ mod tests {
         let rdp = resolve(&table, "mstsc.exe");
         assert_eq!(rdp.typing, Typing::Keys);
         assert!(rdp.batch_delay_ms > 0 && rdp.key_delay_ms > 0);
-        for chat in ["slack.exe", "ms-teams.exe", "Discord.exe"] {
+        for chat in [
+            "slack.exe",
+            "ms-teams.exe",
+            "Discord.exe",
+            "WhatsApp.Root.exe",
+        ] {
             let s = resolve(&table, chat);
             assert_eq!(s.line_break, LineBreak::ShiftEnter, "{chat}");
             assert_eq!(s.typing, Typing::Auto, "{chat}");
         }
+        // Notepad is slowed down, and only that: long text still pastes.
+        let notepad = resolve(&table, r"C:\Windows\System32\notepad.exe");
+        assert_eq!(notepad.key_delay_ms, 25);
+        assert_eq!(
+            notepad,
+            Strategy {
+                key_delay_ms: 25,
+                ..Strategy::DEFAULT
+            }
+        );
+    }
+
+    #[test]
+    fn the_users_own_entry_for_notepad_wins_over_the_built_in_delay() {
+        let table = StrategyTable::from_settings(
+            r#"{ "apps": { "notepad.exe": { "key_delay_ms": 40 } } }"#,
+        )
+        .expect("valid");
+        assert_eq!(resolve(&table, "notepad.exe").key_delay_ms, 40);
+        let table =
+            StrategyTable::from_settings(r#"{ "apps": { "notepad.exe": { "key_delay_ms": 0 } } }"#)
+                .expect("valid");
+        assert_eq!(resolve(&table, "notepad.exe").key_delay_ms, 0);
     }
 
     #[test]

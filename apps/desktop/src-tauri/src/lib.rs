@@ -35,6 +35,7 @@ pub mod notice;
 pub mod onboarding;
 pub mod palette;
 pub mod palette_data;
+pub mod passwords;
 pub mod paths;
 pub mod settings;
 pub mod template;

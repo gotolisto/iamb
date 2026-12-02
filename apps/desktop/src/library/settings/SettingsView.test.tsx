@@ -187,6 +187,7 @@ describe("the page", () => {
       "Dates",
       "Shortcuts",
       "Apps",
+      "Passwords",
       "Privacy",
       "About",
     ]);

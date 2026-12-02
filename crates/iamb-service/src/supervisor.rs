@@ -34,8 +34,20 @@
 //! do by killing the worker.
 //!
 //! This is the minimal stand-in for the control pipe of ADR-0023, without that pipe's peer
-//! verification (architecture §3.2, §8). It means "restart the worker" and nothing else; a stop,
-//! or anything an update needs, waits for the pipe.
+//! verification (architecture §3.2, §8). It means "restart the worker" and nothing else; the
+//! stop below is the one other request, and anything an update needs waits for the pipe.
+//!
+//! # Stop requests
+//!
+//! "Quit Iamb" stops the service too (UX specification §4, the menu's last row). The UI host
+//! creates the empty file [`STOP_REQUEST`] in `run/` before it exits. The running supervisor
+//! looks for it as for a restart request, every [`REQUEST_POLL`], also while it waits out a
+//! backoff: it removes it, stops the worker in order (as above, killed only after
+//! [`STOP_GRACE`]) and exits with [`Outcome::Stopped`], so nothing expands until Iamb is opened
+//! again. A supervisor that starts removes a request left over from before, so a quit whose
+//! supervisor was already gone cannot stop the next start. Like the restart request the file
+//! carries nothing, and the worst a process of the same user can do with it, stop the service,
+//! it can already do by killing it.
 //!
 //! # The UI host
 //!
@@ -115,7 +127,11 @@ pub const BACKOFF: [Duration; 4] = [
 /// The file in `run/` that asks for a worker started afresh (module docs, "Restart requests").
 pub const RESTART_REQUEST: &str = "restart-worker";
 
-/// How often the supervisor looks for [`RESTART_REQUEST`].
+/// The file in `run/` that asks the supervisor to stop the worker and exit (module docs, "Stop
+/// requests").
+pub const STOP_REQUEST: &str = "stop-service";
+
+/// How often the supervisor looks for [`RESTART_REQUEST`] and [`STOP_REQUEST`].
 pub const REQUEST_POLL: Duration = Duration::from_millis(200);
 
 /// How long a worker asked to stop (module docs, "Restart requests") has before it is killed.
@@ -355,6 +371,8 @@ enum Ended {
     Hung,
     /// The UI host asked for a restart (module docs, "Restart requests").
     Asked,
+    /// The UI host asked for a stop (module docs, "Stop requests").
+    StopAsked,
 }
 
 /// Takes the restart request, if one waits: true when there was one.
@@ -362,16 +380,35 @@ fn take_request(dirs: &DataDirs) -> bool {
     std::fs::remove_file(dirs.restart_request()).is_ok()
 }
 
-/// Sleeps for `delay`, or less when a restart request arrives; true when one did.
-fn sleep_or_request(dirs: &DataDirs, delay: Duration) -> bool {
+/// Takes the stop request, if one waits: true when there was one.
+fn take_stop(dirs: &DataDirs) -> bool {
+    std::fs::remove_file(dirs.stop_request()).is_ok()
+}
+
+/// How a wait out of a backoff ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wait {
+    /// The whole delay passed.
+    Elapsed,
+    /// A restart request arrived.
+    Restart,
+    /// A stop request arrived.
+    Stop,
+}
+
+/// Sleeps for `delay`, or less when a request arrives. A stop wins over a restart.
+fn sleep_or_request(dirs: &DataDirs, delay: Duration) -> Wait {
     let until = Instant::now() + delay;
     loop {
+        if take_stop(dirs) {
+            return Wait::Stop;
+        }
         if take_request(dirs) {
-            return true;
+            return Wait::Restart;
         }
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            return false;
+            return Wait::Elapsed;
         }
         thread::sleep(left.min(REQUEST_POLL));
     }
@@ -419,6 +456,10 @@ fn watch(
                 return Ok(Ended::Hung);
             }
             Err(RecvTimeoutError::Timeout) => {
+                if take_stop(&cfg.dirs) {
+                    child.stop_in_order(STOP_GRACE);
+                    return Ok(Ended::StopAsked);
+                }
                 if take_request(&cfg.dirs) {
                     child.stop_in_order(STOP_GRACE);
                     return Ok(Ended::Asked);
@@ -543,8 +584,10 @@ pub fn run(cfg: &SupervisorConfig, log: &Arc<Logger>) -> io::Result<Outcome> {
         crate::VERSION,
         std::process::id()
     ));
-    // A request from before this supervisor: the worker it starts now is the fresh one.
+    // Requests from before this supervisor: the worker it starts now is the fresh one, and a
+    // quit that came before this start is not one to obey (module docs, "Stop requests").
     let _ = take_request(&cfg.dirs);
+    let _ = take_stop(&cfg.dirs);
     if let Some(ui) = &cfg.ui_host {
         start_ui_host(ui.clone(), cfg, log);
     }
@@ -562,6 +605,12 @@ pub fn run(cfg: &SupervisorConfig, log: &Arc<Logger>) -> io::Result<Outcome> {
                 ));
                 let pid = child.process.id();
                 match watch(&mut child, &beats, cfg) {
+                    Ok(Ended::StopAsked) => {
+                        log.info(format_args!(
+                            "stop asked: worker {pid} stopped; supervisor exits"
+                        ));
+                        return Ok(Outcome::Stopped);
+                    }
                     Ok(Ended::Asked) => {
                         log.info(format_args!(
                             "restart asked: worker {pid} stopped, starting a new one"
@@ -600,8 +649,13 @@ pub fn run(cfg: &SupervisorConfig, log: &Arc<Logger>) -> io::Result<Outcome> {
             "restarting the worker in {} ms (failure {failures})",
             delay.as_millis()
         ));
-        if sleep_or_request(&cfg.dirs, delay) {
-            log.info(format_args!("restart asked: starting the worker now"));
+        match sleep_or_request(&cfg.dirs, delay) {
+            Wait::Stop => {
+                log.info(format_args!("stop asked; supervisor exits"));
+                return Ok(Outcome::Stopped);
+            }
+            Wait::Restart => log.info(format_args!("restart asked: starting the worker now")),
+            Wait::Elapsed => {}
         }
     }
 }
@@ -632,14 +686,38 @@ mod tests {
 
         // Without a request the whole delay passes.
         let start = Instant::now();
-        assert!(!sleep_or_request(&dirs, Duration::from_millis(250)));
+        assert_eq!(
+            sleep_or_request(&dirs, Duration::from_millis(250)),
+            Wait::Elapsed
+        );
         assert!(start.elapsed() >= Duration::from_millis(250));
         // With one, the wait ends at the next look.
         std::fs::write(dirs.restart_request(), b"").expect("request");
         let start = Instant::now();
-        assert!(sleep_or_request(&dirs, Duration::from_secs(30)));
+        assert_eq!(
+            sleep_or_request(&dirs, Duration::from_secs(30)),
+            Wait::Restart
+        );
         assert!(start.elapsed() < Duration::from_secs(5));
         assert!(!dirs.restart_request().exists());
+    }
+
+    #[test]
+    fn a_stop_request_is_taken_once_and_wins_over_a_restart() {
+        let dir = tempfile::TempDir::new().expect("temp dir");
+        let dirs = DataDirs::new(dir.path());
+        create_private_dir(&dirs.run()).expect("run dir");
+        assert!(!take_stop(&dirs));
+        std::fs::write(dirs.stop_request(), b"").expect("request");
+        assert!(take_stop(&dirs));
+        assert!(!take_stop(&dirs));
+
+        std::fs::write(dirs.restart_request(), b"").expect("request");
+        std::fs::write(dirs.stop_request(), b"").expect("request");
+        let start = Instant::now();
+        assert_eq!(sleep_or_request(&dirs, Duration::from_secs(30)), Wait::Stop);
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert!(!dirs.stop_request().exists());
     }
 
     #[test]

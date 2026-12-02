@@ -6,6 +6,7 @@ import { AboutSection } from "./AboutSection";
 import { AppsSection } from "./AppsSection";
 import { DatesSection } from "./DatesSection";
 import { GeneralSection } from "./GeneralSection";
+import { PasswordsSection } from "./PasswordsSection";
 import { PrivacySection } from "./PrivacySection";
 import { SECTIONS, type SectionId, type SectionProps } from "./section";
 import { ShortcutsSection } from "./ShortcutsSection";
@@ -19,6 +20,7 @@ const BODIES: Record<SectionId, (props: SectionProps) => React.ReactNode> = {
   dates: (p) => <DatesSection {...p} />,
   shortcuts: (p) => <ShortcutsSection {...p} />,
   apps: (p) => <AppsSection {...p} />,
+  passwords: (p) => <PasswordsSection {...p} />,
   privacy: (p) => <PrivacySection {...p} />,
   about: (p) => <AboutSection {...p} />,
 };

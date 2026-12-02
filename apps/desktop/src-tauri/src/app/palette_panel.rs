@@ -314,6 +314,11 @@ pub enum PickAction {
         /// The snippet's id.
         id: String,
     },
+    /// Type a password (ADR-0032).
+    Password {
+        /// The password's id.
+        id: String,
+    },
     /// Open the last form again.
     FillAgain,
     /// Show the snippet in the library window.
@@ -339,6 +344,7 @@ impl PickAction {
     pub fn pick(self) -> Res<Pick> {
         Ok(match self {
             Self::Insert { id } => Pick::Insert(parse_id(&id)?),
+            Self::Password { id } => Pick::Password(parse_id(&id)?),
             Self::FillAgain => Pick::FillAgain,
             Self::Show { id } => Pick::Library(LibraryRequest::Show {
                 id: parse_id(&id)?.to_string(),

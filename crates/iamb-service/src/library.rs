@@ -307,6 +307,21 @@ pub fn ensure_personal_profile(
     Ok(profile)
 }
 
+/// The passwords' abbreviations for the engine (ADR-0032). None on macOS, which does not type
+/// passwords yet: there the engine never reads keys in a password field.
+fn password_abbreviations(
+    store: &Store,
+) -> Result<Vec<(Id, iamb_core::model::Abbreviation)>, StoreError> {
+    if cfg!(target_os = "macos") {
+        return Ok(Vec::new());
+    }
+    Ok(store
+        .list_passwords()?
+        .into_iter()
+        .filter_map(|p| Some((p.id, p.abbreviation?)))
+        .collect())
+}
+
 /// Builds the view of the personal profile: every live snippet in its folders, ordered by
 /// creation time then id (the precedence order the command-line tool uses), with the settings
 /// and exclusions.
@@ -367,7 +382,7 @@ pub fn build_view(store: &Store, profile: Id, revision: u64) -> Result<View, Sto
     Ok(View {
         revision,
         profile,
-        snapshot: Snapshot::build(snippets, engine),
+        snapshot: Snapshot::build_with_passwords(snippets, engine, password_abbreviations(store)?),
         snippet_ids: Arc::new(snippet_ids),
         folders: Arc::new(folders),
         tags: Arc::new(tags),

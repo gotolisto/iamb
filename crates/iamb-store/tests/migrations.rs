@@ -48,18 +48,60 @@ const FIXTURES: &[Fixture] = &[
         sql: include_str!("fixtures/v0004.sql"),
         check: check_v4,
     },
+    Fixture {
+        version: 5,
+        sql: include_str!("fixtures/v0005.sql"),
+        check: check_v5,
+    },
+    Fixture {
+        version: 6,
+        sql: include_str!("fixtures/v0006.sql"),
+        check: check_v6,
+    },
 ];
 
-/// `X'01900000000070008000000000000dNN'` from the version 4 fixture.
-fn fid4(n: u8) -> Id {
-    let mut b = fid(n).as_bytes().to_owned();
-    b[14] = 0x0d;
-    Id::from_bytes(b)
+fn check_v5(store: &Store) -> TestResult {
+    let mut b = fid(0x40).as_bytes().to_owned();
+    b[14] = 0x0e;
+    let p = store.get_password(Id::from_bytes(b))?.ok_or("password")?;
+    assert_eq!(
+        p.abbreviation
+            .as_ref()
+            .map(iamb_core::model::Abbreviation::as_str),
+        Some(";Mail")
+    );
+    Ok(())
 }
 
 fn check_v4(store: &Store) -> TestResult {
-    let upper = store.get_snippet(fid4(0x20))?.ok_or("Tyy")?;
-    let lower = store.get_snippet(fid4(0x21))?.ok_or("tyy")?;
+    let mut b = fid(0x30).as_bytes().to_owned();
+    b[14] = 0x0d;
+    let p = store
+        .get_password(Id::from_bytes(b))?
+        .ok_or("version 4 password")?;
+    assert_eq!(p.label, "Bank");
+    assert!(p.any_field);
+    assert_eq!(
+        p.abbreviation, None,
+        "a password from before migration 5 has none"
+    );
+    assert_eq!(
+        (p.created_at, p.updated_at),
+        (Timestamp(5000), Timestamp(5100))
+    );
+    Ok(())
+}
+
+/// `X'01900000000070008000000000000fNN'` from the version 6 fixture.
+fn fid6(n: u8) -> Id {
+    let mut b = fid(n).as_bytes().to_owned();
+    b[14] = 0x0f;
+    Id::from_bytes(b)
+}
+
+fn check_v6(store: &Store) -> TestResult {
+    let upper = store.get_snippet(fid6(0x20))?.ok_or("Tyy")?;
+    let lower = store.get_snippet(fid6(0x21))?.ok_or("tyy")?;
     assert_eq!(
         (upper.abbreviation.as_str(), lower.abbreviation.as_str()),
         ("Tyy", "tyy")
@@ -69,7 +111,7 @@ fn check_v4(store: &Store) -> TestResult {
         (CaseMode::Exact, CaseMode::Exact)
     );
     assert_eq!(
-        store.get_snippet(fid4(0x22))?.ok_or("Okk")?.case_mode,
+        store.get_snippet(fid6(0x22))?.ok_or("Okk")?.case_mode,
         CaseMode::Adaptive
     );
     Ok(())
@@ -170,12 +212,12 @@ fn version_2_rewrites_final_sigma_keys() -> TestResult {
 }
 
 #[test]
-fn version_4_gives_exact_snippets_their_own_key() -> TestResult {
+fn version_6_gives_exact_snippets_their_own_key() -> TestResult {
     let root = temp_dir();
     let path = root.path().join(iamb_store::LIBRARY_FILE);
-    build_at(&path, 3)?;
+    build_at(&path, 5)?;
     {
-        // Rows as version 3 stored them: every snippet claims the folded abbreviation.
+        // Rows as version 5 stored them: every snippet claims the folded abbreviation.
         let conn = Connection::open(&path)?;
         conn.execute_batch(
             "INSERT INTO snippet (id, created_at, updated_at, updated_by, rev, deleted_at, folder_id,
@@ -551,5 +593,63 @@ fn version_2_migrates_10000_sigma_keys_in_linear_time() -> TestResult {
         |r| r.get(0),
     )?;
     assert_eq!(dups, 100, "the colliding pairs are the ones left alone");
+    Ok(())
+}
+
+#[test]
+fn a_password_row_holds_no_value_and_is_never_queued() -> TestResult {
+    use iamb_core::password::Password;
+    let dir = temp_dir();
+    let mut store = Store::open(dir.path())?;
+    let id = Id::from_bytes([7; 16]);
+    let mut p = Password {
+        id,
+        label: "Bank".into(),
+        abbreviation: None,
+        any_field: false,
+        created_at: Timestamp(1),
+        updated_at: Timestamp(1),
+    };
+    store.put_password(&p)?;
+    p.label = "Bank sign-in".into();
+    p.any_field = true;
+    p.created_at = Timestamp(9);
+    p.updated_at = Timestamp(2);
+    store.put_password(&p)?;
+    let got = store.get_password(id)?.ok_or("password")?;
+    assert_eq!(got.label, "Bank sign-in");
+    assert!(got.any_field);
+    assert_eq!(got.created_at, Timestamp(1), "created_at stays");
+    assert_eq!(got.updated_at, Timestamp(2));
+    assert_eq!(store.outbox_len()?, 0, "a password is never synced");
+    p.label = " ".into();
+    assert!(matches!(
+        store.put_password(&p),
+        Err(StoreError::InvalidData(_))
+    ));
+    // Abbreviations are unique among passwords by their folding key.
+    p.label = "Bank".into();
+    p.abbreviation = Some(iamb_core::model::Abbreviation::new(";Bank")?);
+    store.put_password(&p)?;
+    let mut other = p.clone();
+    other.id = Id::from_bytes([8; 16]);
+    other.abbreviation = Some(iamb_core::model::Abbreviation::new(";BANK")?);
+    assert!(matches!(
+        store.put_password(&other),
+        Err(StoreError::AbbreviationConflict { existing, .. }) if existing == id
+    ));
+    other.abbreviation = None;
+    store.put_password(&other)?;
+    assert_eq!(
+        store
+            .get_password(id)?
+            .and_then(|p| p.abbreviation)
+            .map(|a| a.as_str().to_owned()),
+        Some(";Bank".to_owned())
+    );
+    assert!(store.delete_password(other.id)?);
+    assert!(store.delete_password(id)?);
+    assert!(!store.delete_password(id)?);
+    assert!(store.list_passwords()?.is_empty());
     Ok(())
 }

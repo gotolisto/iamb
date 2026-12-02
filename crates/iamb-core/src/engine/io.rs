@@ -162,6 +162,15 @@ pub enum Event {
         /// The snippet to expand.
         snippet: Id,
     },
+    /// The search palette asked to type a password (ADR-0032). It is held and cancelled like
+    /// [`Event::ExpandRequest`], but runs only in a password field: with the verdict `Secure`,
+    /// or `Normal` when `any_field` is on.
+    PasswordRequest {
+        /// The password's id. The engine never sees its value.
+        password: Id,
+        /// The user allowed it in fields Iamb does not recognise as password fields.
+        any_field: bool,
+    },
     /// The user submitted a fill-in form; focus is back in the target window, and the service
     /// has sent the [`Event::FocusChanged`] for that window first.
     FormSubmitted {
@@ -230,6 +239,14 @@ impl fmt::Debug for Event {
                 .debug_struct("ExpandRequest")
                 .field("snippet", snippet)
                 .finish(),
+            Self::PasswordRequest {
+                password,
+                any_field,
+            } => f
+                .debug_struct("PasswordRequest")
+                .field("password", password)
+                .field("any_field", any_field)
+                .finish(),
             Self::FormSubmitted { session, .. } => f
                 .debug_struct("FormSubmitted")
                 .field("session", session)
@@ -289,6 +306,14 @@ pub enum Action {
     MoveCaretBack(usize),
     /// Pause this many milliseconds before the next action.
     Wait(u32),
+    /// Type the value of a password (ADR-0032). The service reads it from the system's secret
+    /// store and types it as keys, never through the clipboard; it is the only action of its
+    /// group besides the closing [`Expanded`](Self::Expanded), whose `snippet` is the
+    /// password's id and whose `chars_saved` is 0.
+    TypePassword {
+        /// The password's id.
+        password: Id,
+    },
     /// Ask the UI host to show a fill-in form. The service attaches the focus token.
     ShowForm {
         /// The session to answer with `FormSubmitted` or `FormCancelled`.
@@ -342,6 +367,10 @@ impl fmt::Debug for Action {
                 .finish(),
             Self::MoveCaretBack(n) => f.debug_tuple("MoveCaretBack").field(n).finish(),
             Self::Wait(ms) => f.debug_tuple("Wait").field(ms).finish(),
+            Self::TypePassword { password } => f
+                .debug_struct("TypePassword")
+                .field("password", password)
+                .finish(),
             Self::ShowForm {
                 session,
                 snippet,
@@ -430,6 +459,9 @@ pub enum Reason {
     /// field is not confirmed as normal: the verdict, or composition, says why. A submitted
     /// form's values are still remembered, so it can be reopened.
     RefusedSuspended(SuspendReason),
+    /// A password request (ADR-0032) was dropped because the focused field is an ordinary one
+    /// and the password is not allowed in ordinary fields.
+    RefusedNotPasswordField,
     /// An explicit request was dropped without running: a held one by `Overflow`, by a newer
     /// explicit request (which replaces it), by `FormCancelled` for its session, or by a
     /// `FocusChanged` naming another application; or a request that belongs to another
@@ -469,6 +501,7 @@ impl Reason {
                 SuspendReason::OwnWindow => "refused_own_window",
                 SuspendReason::Composing => "refused_composing",
             },
+            Self::RefusedNotPasswordField => "refused_not_password_field",
             Self::RequestCancelled => "request_cancelled",
             Self::NotADelimiter => "not_a_delimiter",
         }

@@ -3,8 +3,10 @@
 //! Start-up (architecture §3, §10): no window is shown. On macOS the app takes the accessory
 //! activation policy (no Dock icon, no menu bar of its own); the form and the palette are
 //! created hidden; the tray or menu-bar icon is built; the bridge starts connecting to the
-//! service. Closing the last visible window does not end the app: only "Quit Iamb" (or the
-//! session ending) does.
+//! service, and the supervisor is started when none runs (the UI host opened from its shortcut,
+//! `onboarding_commands::start_service_if_missing`). Closing the last visible window does not
+//! end the app: only "Quit Iamb" (or the session ending) does, and the quit stops the service
+//! too (`onboarding_commands::quit`).
 
 mod commands;
 mod form_panel;
@@ -196,6 +198,17 @@ fn setup(
         &handle,
         ui.bridge.status().connection == crate::contract::ConnectionState::Connected,
     );
+    let measuring = options.measure_runs.is_some()
+        || options.measure_form_runs.is_some()
+        || options.measure_palette_runs.is_some();
+    if !measuring {
+        // Opened from its shortcut the UI host runs alone: it starts the service when none runs.
+        let bridge = ui.bridge.clone();
+        onboarding_commands::start_service_if_missing(
+            move || bridge.status().connection == crate::contract::ConnectionState::Connected,
+            log,
+        );
+    }
     if let Some(runs) = options.measure_runs {
         measure::spawn(handle, runs, options.budget_ms);
     } else if let Some(runs) = options.measure_form_runs {
@@ -254,6 +267,9 @@ pub fn run(dirs: DataDirs, options: &Options, log: &Arc<Logger>) -> tauri::Resul
             library_commands::library_check_abbreviation,
             library_commands::library_health,
             library_commands::library_reset_usage,
+            library_commands::library_list_passwords,
+            library_commands::library_save_password,
+            library_commands::library_delete_password,
             template_commands::template_parse,
             template_commands::template_preview,
             template_commands::template_add_attachment,

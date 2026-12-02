@@ -29,6 +29,7 @@ use tauri::{
 
 use super::{Ui, windows};
 use crate::contract::CommandError;
+use crate::log::Logger;
 use crate::onboarding::{
     self, FinishView, Host, LaunchSupervisor, LoginView, NoSupervisor, PermissionsView, Supervisor,
 };
@@ -104,6 +105,73 @@ fn host() -> &'static Host {
 /// `unavailable` when the supervisor is not found or cannot be started.
 pub fn restart_service() -> Res<()> {
     host().supervisor.restart_worker()
+}
+
+/// How long, at most, the start-up watches for the service before it stops looking (see
+/// [`start_service_if_missing`]): longer than an old supervisor takes to stop after a quit
+/// (its next look for the request, then at most `STOP_GRACE` for the worker).
+const START_WATCH: Duration = Duration::from_secs(5);
+/// How often the start-up looks.
+const START_LOOK: Duration = Duration::from_millis(250);
+
+/// Starts the background service when the UI host opens and none runs: opening Iamb from its
+/// shortcut starts the UI host alone, and without this it showed "Iamb is not running" until
+/// "Start Iamb again" was chosen. Runs on a thread of its own. It looks every [`START_LOOK`]
+/// for up to [`START_WATCH`]: it is done once the service answers, and starts the supervisor
+/// once none holds its lock. A supervisor that still holds it may be one stopping after a quit
+/// a moment ago; the looks wait for it to go instead of trusting it. Two UI hosts starting at
+/// once start two supervisors at most, and the second leaves (it finds the lock taken).
+pub fn start_service_if_missing(connected: impl Fn() -> bool + Send + 'static, log: &Arc<Logger>) {
+    let thread_log = Arc::clone(log);
+    let spawned = std::thread::Builder::new()
+        .name("iamb-start-service".to_owned())
+        .spawn(move || {
+            let log = thread_log;
+            let until = std::time::Instant::now() + START_WATCH;
+            loop {
+                if connected() {
+                    return;
+                }
+                match host().supervisor.start_if_stopped() {
+                    Ok(true) => {
+                        log.info(format_args!(
+                            "the background service was not running; started it"
+                        ));
+                        return;
+                    }
+                    Ok(false) => {}
+                    Err(e) => {
+                        log.warn(format_args!(
+                            "cannot start the background service: {}",
+                            e.message
+                        ));
+                        return;
+                    }
+                }
+                if std::time::Instant::now() >= until {
+                    return;
+                }
+                std::thread::sleep(START_LOOK);
+            }
+        });
+    if let Err(e) = spawned {
+        log.warn(format_args!("cannot watch for the background service: {e}"));
+    }
+}
+
+/// Ends Iamb, and the background service with it (specification §4, "Quitting stops the service
+/// too"): the stop request first, then the UI host's own exit. A request that cannot be made is
+/// logged and the UI host exits all the same.
+pub fn quit(app: &AppHandle) {
+    if let Err(e) = host().supervisor.stop_service()
+        && let Some(ui) = app.try_state::<Arc<Ui>>()
+    {
+        ui.log.warn(format_args!(
+            "cannot stop the background service: {}",
+            e.message
+        ));
+    }
+    app.exit(0);
 }
 
 fn only_onboarding(window: &WebviewWindow) -> Res<()> {

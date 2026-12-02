@@ -126,6 +126,26 @@ first. How a password field is detected, and what is not, is in the module docs 
       ...> VALUES ('windowsterminal.exe', 'Windows Terminal', 0);
    ```
 
+### Passwords on Windows (ADR-0032)
+
+By hand, with `probe.html` open in Chrome or Edge. First add a password under **Settings ›
+Passwords**, named `Probe`, with a value that has a space, a symbol and an accented letter
+(`p@ss wörd!`), **Any field** off.
+
+0. Give `Probe` the abbreviation `;probe`. Click into the page's password field and type `;probe`
+   and a space. Pass: the field holds exactly ten dots and **Show password** shows `p@ss wörd!`.
+   Type `;probe ` in the `<textarea>`: it stays as typed.
+1. Click into the page's password field, open the palette, type `probe` and press Enter. Pass: the
+   field holds exactly ten dots; **Show password** in the browser (or the eye icon) shows
+   `p@ss wörd!`; the clipboard is what it was before (paste into Notepad).
+2. Click into the `<textarea>` and do the same. Pass: nothing is typed and a notice says the
+   cursor is not in a password field; "Why didn't it expand?" shows "A password was not typed".
+3. Turn **Any field** on and do 2 again. Pass: the textarea holds `p@ss wörd!`.
+4. In Windows Terminal run `runas /user:nobody cmd` and pick `Probe` at its password prompt with
+   **Any field** on. Pass: the prompt answers (it says the password is wrong, which it is).
+5. Open **Credential Manager › Windows Credentials**. Pass: an entry ending in `.iamb-password`
+   is there. Remove `Probe` in Iamb. Pass: the entry is gone.
+
 ### Focus diagnosis (Windows)
 
 When a window stays "unknown focus" or a field is judged wrongly, the user can record what the

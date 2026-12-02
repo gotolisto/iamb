@@ -34,7 +34,7 @@ begin
     c := (r -> 'results' -> 0 ->> 'conflict')::uuid;
     perform iamb_test.ok(c is not null, 'Tom''s stale write records a conflict: ' || r::text);
     r := iamb_test.call('tom', format('api.get_conflict(iamb_test.dev(''tom''), 1, %L)', c));
-    perform iamb_test.ok(r ->> 'error' is null and r::text not like '%4711%',
+    perform iamb_test.ok(r ->> 'error' is null and r::text not like '%of the safe%',
                          'the version she replaced in the push that shared the folder is not offered to Tom: ' || (r -> 'versions')::text);
     perform iamb_test.eq((select jsonb_agg(v -> 'row' -> 'body') from jsonb_array_elements(r -> 'versions') v),
                          '["Nothing to see"]'::jsonb, 'he is offered the version his own write replaced, and only that');
@@ -43,7 +43,7 @@ begin
     perform iamb_test.eq((select body from iamb.snippet where id = s2), 'Tom was here', 'the row is what it was');
     -- Ines wrote both versions and is offered both.
     r := iamb_test.call('ines', format('api.get_conflict(iamb_test.dev(''ines''), 1, %L)', c));
-    perform iamb_test.ok(jsonb_array_length(r -> 'versions') = 2 and r::text like '%4711%', 'the owner is offered both');
+    perform iamb_test.ok(jsonb_array_length(r -> 'versions') = 2 and r::text like '%of the safe%', 'the owner is offered both');
     -- A version replaced in a LATER request is on offer to Tom as before (S57).
     r0 := iamb_test.rev('snippet', s2);
     perform iamb_test.push('ines', jsonb_build_array(iamb_test.op_snippet(s2, f2, ';priv', 'written after the share', r0)));

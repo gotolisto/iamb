@@ -275,3 +275,90 @@ fn a_directory_in_the_requests_place_stalls_nothing() {
     s.ask_for_restart();
     wait_for_worker(s.path(), Some(first.pid), Duration::from_secs(10));
 }
+
+// Stop requests (`supervisor` module docs, "Stop requests"): the file the UI host leaves in
+// `run/` when the user quits Iamb, so that the service ends with it.
+
+impl Supervisor {
+    fn ask_to_stop(&self) {
+        fs::write(self.path().join("run").join("stop-service"), b"").expect("request");
+    }
+
+    /// Waits for the supervisor process to end; its exit status.
+    fn wait_for_exit(&mut self, limit: Duration) -> std::process::ExitStatus {
+        let start = Instant::now();
+        loop {
+            if let Some(status) = self.child.try_wait().expect("try_wait") {
+                return status;
+            }
+            assert!(
+                start.elapsed() < limit,
+                "the supervisor still runs after {limit:?}: {}",
+                self.log()
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+#[test]
+fn a_stop_request_ends_the_worker_and_the_supervisor() {
+    let mut s = Supervisor::start(&[]);
+    wait_for_worker(s.path(), None, Duration::from_secs(15));
+    let worker_log = s.path().join("logs").join("worker.log");
+    let worker_log = || fs::read_to_string(&worker_log).unwrap_or_default();
+
+    s.ask_to_stop();
+    let exit = s.wait_for_exit(Duration::from_secs(5));
+    assert!(exit.success(), "the supervisor: {exit:?}");
+    assert!(s.log().contains("stop asked"), "{}", s.log());
+    assert!(!s.path().join("run").join("stop-service").exists());
+    // The worker stopped in order, as on a restart request, and nothing answers any more.
+    assert_eq!(
+        worker_log().matches("worker stopped").count(),
+        1,
+        "{}",
+        worker_log()
+    );
+    assert!(status(s.path()).is_none());
+}
+
+#[test]
+fn a_stop_request_ends_a_backoff_wait() {
+    // Every worker fails at start, so the supervisor waits out its backoff.
+    let mut s = Supervisor::start(&[("IAMB_TEST_FAULT", "exit-at-start")]);
+    s.wait_for_log("restarting the worker in", Duration::from_secs(20));
+    s.ask_to_stop();
+    let exit = s.wait_for_exit(Duration::from_secs(5));
+    assert!(exit.success(), "the supervisor: {exit:?}");
+    assert!(s.log().contains("stop asked"), "{}", s.log());
+}
+
+#[test]
+fn a_stop_request_left_from_before_is_dropped_at_start() {
+    // A quit whose supervisor had already gone must not stop the next start of Iamb.
+    let dir = TempDir::new().expect("temp dir");
+    let run = dir.path().join("run");
+    fs::create_dir_all(&run).expect("run dir");
+    fs::write(run.join("stop-service"), b"").expect("stale request");
+    let child = Command::new(BIN)
+        .args(["--supervise", "--platform", "mock", "--data-dir"])
+        .arg(dir.path())
+        .env_remove("IAMB_DATA_DIR")
+        .env_remove("IAMB_TEST_FAULT")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("supervisor starts");
+    let mut s = Supervisor { child, dir };
+    let (first, _) = wait_for_worker(s.path(), None, Duration::from_secs(15));
+    assert!(!run.join("stop-service").exists());
+    thread::sleep(Duration::from_millis(600));
+    assert!(
+        s.child.try_wait().expect("try_wait").is_none(),
+        "{}",
+        s.log()
+    );
+    assert_eq!(status(s.path()).map(|s| s.pid), Some(first.pid));
+}

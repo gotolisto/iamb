@@ -171,7 +171,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SendError, Sender};
 use std::time::{Duration, Instant};
 
 use iamb_core::datetime::LocalDateTime;
@@ -186,12 +186,13 @@ use iamb_ipc::{
     EventBody, FocusRef, InjectionStatus, PanelKind, Secret, WireDiagnostic, WireField,
 };
 use iamb_platform::{
-    CancelReason, FocusChange, FocusToken, InjectionOutcome, InjectionRequest, KeyTarget,
-    ListenerEvent, Routed, TypedHandoff, UnknownReason, split_actions,
+    CancelReason, ExpansionBatch, FocusChange, FocusToken, InjectionOutcome, InjectionRequest,
+    KeyTarget, ListenerEvent, Routed, TextMethod, TypedHandoff, UnknownReason, split_actions,
 };
 
 use super::keys::KeyQueue;
 use super::store::StoreMsg;
+use super::threads::wipe_steps;
 use super::{
     EngineMsg, EngineStatus, Explicit, FocusMsg, PALETTE_HOTKEY, PAUSE_HOTKEY, REOPEN_FORM_HOTKEY,
     Shared, WakeCounters, coded,
@@ -748,7 +749,9 @@ impl EngineThread {
                         self.end_lease(*session);
                         self.panel_hidden(PanelKind::Form);
                     }
-                    Explicit::Expand(_) | Explicit::Reopen => self.panel_hidden(PanelKind::Palette),
+                    Explicit::Expand(_) | Explicit::Reopen | Explicit::Password { .. } => {
+                        self.panel_hidden(PanelKind::Palette);
+                    }
                 }
                 self.on_request(request, focus);
             }
@@ -1073,6 +1076,10 @@ impl EngineThread {
                 self.reopen_waiting = true;
                 Event::ReopenLastForm
             }
+            Explicit::Password { id, any_field } => Event::PasswordRequest {
+                password: id,
+                any_field,
+            },
         };
         self.handle(event);
     }
@@ -1083,7 +1090,9 @@ impl EngineThread {
     fn dropped(&mut self, request: Explicit, code: &str) {
         let mut d = coded(code);
         match request {
-            Explicit::Expand(snippet) => d.snippet = Some(snippet),
+            Explicit::Expand(snippet) | Explicit::Password { id: snippet, .. } => {
+                d.snippet = Some(snippet);
+            }
             Explicit::Submit { session, values } => {
                 self.values_touched = Some(Instant::now());
                 d.snippet = self.engine.abandon_form(session, values);
@@ -1118,10 +1127,11 @@ impl EngineThread {
             shared: &self.shared,
             now: (self.shared.clock)(),
         };
-        let actions = self.engine.handle(event, &env);
+        let mut actions = self.engine.handle(event, &env);
         if actions.is_empty() {
             return;
         }
+        let passwords = self.fill_passwords(&mut actions);
         let (batches, other) = split_actions(actions);
         for action in other {
             match action {
@@ -1163,61 +1173,150 @@ impl EngineThread {
                 _ => {}
             }
         }
-        for mut batch in batches {
-            // A rich snippet's images are read and embedded before the injector starts
-            // (task 3.8); a missing one makes its paste plain text.
-            if batch
-                .steps
-                .iter()
-                .any(|s| matches!(s, iamb_platform::InjectionStep::Paste(_)))
-            {
-                let view = self.shared.view.get();
-                let profile = view
-                    .snapshot
-                    .snippet(batch.snippet)
-                    .and_then(|s| view.folders.iter().find(|f| f.meta.id == s.folder_id))
-                    .map_or(view.profile, |f| f.profile_id);
-                let missing =
-                    crate::rich::prepare_steps(&mut batch.steps, &self.shared.data_root, profile);
-                if !missing.is_empty() {
-                    let mut d = coded("attachment_missing");
-                    d.snippet = Some(batch.snippet);
-                    self.shared.diagnostic(d);
+        for batch in batches {
+            if passwords.contains(&batch.expansion) {
+                self.inject_password(batch);
+            } else {
+                self.inject(batch);
+            }
+        }
+    }
+
+    /// Hands one expansion to the injector.
+    fn inject(&mut self, mut batch: ExpansionBatch) {
+        // A rich snippet's images are read and embedded before the injector starts
+        // (task 3.8); a missing one makes its paste plain text.
+        if batch
+            .steps
+            .iter()
+            .any(|s| matches!(s, iamb_platform::InjectionStep::Paste(_)))
+        {
+            let view = self.shared.view.get();
+            let profile = view
+                .snapshot
+                .snippet(batch.snippet)
+                .and_then(|s| view.folders.iter().find(|f| f.meta.id == s.folder_id))
+                .map_or(view.profile, |f| f.profile_id);
+            let missing =
+                crate::rich::prepare_steps(&mut batch.steps, &self.shared.data_root, profile);
+            if !missing.is_empty() {
+                let mut d = coded("attachment_missing");
+                d.snippet = Some(batch.snippet);
+                self.shared.diagnostic(d);
+            }
+        }
+        // Arm before the injector can run: it must find the hand-off capturing.
+        self.handoff.arm(batch.expansion);
+        self.usage.insert(
+            batch.expansion,
+            InFlight {
+                snippet: batch.snippet,
+                chars_saved: batch.chars_saved,
+            },
+        );
+        let mut request = InjectionRequest::for_batch(&batch);
+        if let Some(change) = &self.focus {
+            request = request.in_app(change.app.app.clone());
+        }
+        // Where its keys belong (module docs): the window every key let through was
+        // compared with, or, before any focus report, the trigger key's own target.
+        if let Some(target) = self
+            .focus
+            .as_ref()
+            .map(|c| KeyTarget::window(c.token))
+            .or(self.trigger)
+        {
+            request = request.for_target(target);
+        }
+        self.injecting += 1;
+        if self.injector_tx.send(request).is_err() {
+            // The injector is gone (shutdown): answer the expansion ourselves.
+            self.injecting -= 1;
+            self.handoff.finish(batch.expansion);
+            self.usage.remove(&batch.expansion);
+            self.handle(Event::InjectionCancelled {
+                expansion: batch.expansion,
+            });
+        }
+    }
+
+    /// Puts each password's value in place of its `TypePassword` action (ADR-0032), as text
+    /// that is typed as it is, and returns the expansions that type a password. A value that
+    /// cannot be read is left out, with a `password_unavailable` diagnostic: its expansion
+    /// types nothing, and its markers still run.
+    fn fill_passwords(&self, actions: &mut [Action]) -> Vec<ExpansionId> {
+        let mut found = Vec::new();
+        let mut waiting = false;
+        for action in actions.iter_mut() {
+            match action {
+                Action::TypePassword { password } => {
+                    let id = *password;
+                    waiting = true;
+                    // A value changed outside Iamb (Credential Manager, Keychain Access) is
+                    // checked again: a line break or a tab would press Enter or Tab.
+                    let read = self.shared.vault.read(id).map(|v| {
+                        v.filter(|v| iamb_core::password::check_value(v.expose()).is_ok())
+                    });
+                    *action = match read {
+                        Ok(Some(value)) => {
+                            let text = value.into_inner();
+                            let len = text.len();
+                            Action::TypeText {
+                                text,
+                                verbatim: std::iter::once(0..len).collect(),
+                            }
+                        }
+                        result => {
+                            if let Err(e) = result {
+                                self.shared.logger.warn(format_args!(
+                                    "password {id}: the secret store could not be read ({e})"
+                                ));
+                            }
+                            let mut d = coded("password_unavailable");
+                            d.snippet = Some(id);
+                            self.shared.diagnostic(d);
+                            // Typed as nothing: the expansion's markers are still due.
+                            Action::Wait(0)
+                        }
+                    };
                 }
+                Action::Expanded { expansion, .. } if waiting => {
+                    waiting = false;
+                    found.push(*expansion);
+                }
+                _ => {}
             }
-            // Arm before the injector can run: it must find the hand-off capturing.
-            self.handoff.arm(batch.expansion);
-            self.usage.insert(
-                batch.expansion,
-                InFlight {
-                    snippet: batch.snippet,
-                    chars_saved: batch.chars_saved,
-                },
-            );
-            let mut request = InjectionRequest::for_batch(&batch);
-            if let Some(change) = &self.focus {
-                request = request.in_app(change.app.app.clone());
-            }
-            // Where its keys belong (module docs): the window every key let through was
-            // compared with, or, before any focus report, the trigger key's own target.
-            if let Some(target) = self
-                .focus
-                .as_ref()
-                .map(|c| KeyTarget::window(c.token))
-                .or(self.trigger)
-            {
-                request = request.for_target(target);
-            }
-            self.injecting += 1;
-            if self.injector_tx.send(request).is_err() {
-                // The injector is gone (shutdown): answer the expansion ourselves.
-                self.injecting -= 1;
-                self.handoff.finish(batch.expansion);
-                self.usage.remove(&batch.expansion);
-                self.handle(Event::InjectionCancelled {
-                    expansion: batch.expansion,
-                });
-            }
+        }
+        found
+    }
+
+    /// Hands a password's expansion to the injector: as keys whatever the application's
+    /// strategy, so the value never reaches the clipboard, and with no usage recorded
+    /// (ADR-0032). The batch's steps move into the request, so that no other copy of the value
+    /// is left here.
+    fn inject_password(&mut self, mut batch: ExpansionBatch) {
+        self.handoff.arm(batch.expansion);
+        let mut request = InjectionRequest::new(batch.expansion, std::mem::take(&mut batch.steps));
+        request.overrides.text_method = Some(TextMethod::Keys);
+        if let Some(change) = &self.focus {
+            request = request.in_app(change.app.app.clone());
+        }
+        if let Some(target) = self
+            .focus
+            .as_ref()
+            .map(|c| KeyTarget::window(c.token))
+            .or(self.trigger)
+        {
+            request = request.for_target(target);
+        }
+        self.injecting += 1;
+        if let Err(SendError(mut request)) = self.injector_tx.send(request) {
+            wipe_steps(&mut request.steps);
+            self.injecting -= 1;
+            self.handoff.finish(batch.expansion);
+            self.handle(Event::InjectionCancelled {
+                expansion: batch.expansion,
+            });
         }
     }
 

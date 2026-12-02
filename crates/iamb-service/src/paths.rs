@@ -70,6 +70,13 @@ impl DataDirs {
         self.run().join(crate::supervisor::RESTART_REQUEST)
     }
 
+    /// `run/stop-service`: the UI host's request that the supervisor stop the worker and exit,
+    /// left when the user quits Iamb (`crate::supervisor`, "Stop requests").
+    #[must_use]
+    pub fn stop_request(&self) -> PathBuf {
+        self.run().join(crate::supervisor::STOP_REQUEST)
+    }
+
     /// `run/desktop.quit`: the UI host leaves it when it ends on purpose (the tray's "Quit", or
     /// another UI host already runs for this data root), so that the supervisor can tell a quit
     /// from a crash where the exit status does not reach it (`crate::supervisor`, "The UI host").

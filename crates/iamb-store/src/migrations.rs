@@ -39,8 +39,18 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 4,
+        name: "password",
+        sql: include_str!("../migrations/0004_password.sql"),
+    },
+    Migration {
+        version: 5,
+        name: "password_abbreviation",
+        sql: include_str!("../migrations/0005_password_abbreviation.sql"),
+    },
+    Migration {
+        version: 6,
         name: "exact_abbreviation_keys",
-        sql: include_str!("../migrations/0004_exact_abbreviation_keys.sql"),
+        sql: include_str!("../migrations/0006_exact_abbreviation_keys.sql"),
     },
 ];
 

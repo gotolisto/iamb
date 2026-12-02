@@ -160,6 +160,12 @@ exits with status 64 (a usage error), is ended with `SIGTERM`, or fails five sta
 within a second each is not started again. On macOS a `SIGTERM` (an installer, `killall`) cannot
 be told from a crash behind `open`, so it is restarted there.
 
+"Quit Iamb" stops the service too: the UI host leaves `run/stop-service` before it exits, and
+the supervisor stops the worker in order and exits (`iamb_service::supervisor`, "Stop
+requests"). A UI host that opens while no supervisor holds `run/supervisor.lock` (one opened from
+its shortcut rather than by the supervisor at login) starts the supervisor itself, with
+`--no-ui-host`, as "Start it again" does.
+
 ### 3.3 Files on disk
 
 | Item | macOS | Windows |
@@ -169,7 +175,7 @@ be told from a crash behind `open`, so it is restarted there.
 | Attachments | `attachments/<profile id>/<sha256>` | same |
 | Logs | `logs/<process>.log` (rotated, 5 × 1 MB) | same |
 | Locks | `run/supervisor.lock`, `run/store.lock`, `run/desktop.lock` (one UI host per data root) | same |
-| Signals between processes | `run/restart-worker` (UI host to supervisor: restart the worker, §3.2), `run/desktop.quit` (the UI host ended on purpose, §3.2); empty files, taken by removing them | same |
+| Signals between processes | `run/restart-worker` (UI host to supervisor: restart the worker, §3.2), `run/stop-service` (UI host to supervisor, on "Quit Iamb": stop the worker and exit, §3.2), `run/desktop.quit` (the UI host ended on purpose, §3.2); empty files, taken by removing them | same |
 | Endpoints | `run/service.sock`, `run/sync.sock` | `\\.\pipe\iamb-service-<user SID>-<secret>`, `\\.\pipe\iamb-sync-<user SID>-<secret>`; each secret (128 random bits, new for every bind) in `run/service.pipe`, `run/sync.pipe`; `run/service.pipe.lock`, `run/sync.pipe.lock` |
 | Pause | `run/paused` while Iamb is paused, so that a worker started afresh (a crash, a restart, a logout, a restart of the machine) starts paused, and says so (`ServiceStatus.paused_kept`: "Iamb is still paused"). Only a regular file counts, looked at without following a link; anything else there means not paused and is removed (a directory that is not empty is moved aside to `run/paused.aside-<n>`, so the pause can still be kept) (`iamb_service::worker::engine`, "Pause across a restart") | same |
 
@@ -290,7 +296,7 @@ pub trait Environment {
   resolve (a missing or looping `{snippet}`, a field conflict) stays matchable: typing it deletes
   nothing and records a `Diagnostic` with the error code, so a shorter abbreviation cannot fire in
   its place.
-- Abbreviations are unique in the reference set under case-folded comparison, except that a snippet whose case mode is `exact` holds only its own spelling, so `Tyy` and `tyy` can both be exact snippets ([ADR-0032](decisions/0032-case-distinct-abbreviations.md)). The store enforces
+- Abbreviations are unique in the reference set under case-folded comparison, except that a snippet whose case mode is `exact` holds only its own spelling, so `Tyy` and `tyy` can both be exact snippets ([ADR-0033](decisions/0033-case-distinct-abbreviations.md)). The store enforces
   this inside a profile for local edits; rows that arrive by sync are applied as they are, so two
   devices that each created the same abbreviation offline both keep their snippet
   ([ADR-0028](decisions/0028-data-model-for-sync.md)). A deterministic precedence decides which
@@ -305,7 +311,7 @@ pub trait Environment {
 - Case folding, used by the store's uniqueness check and by the matcher alike, is per-character
   lower-casing with final sigma folded to σ (`Abbreviation::fold_key`). There is no wider Unicode
   case folding: `ß` does not match `ss`.
-- The matcher is a trie over reversed, case-folded abbreviations. A node holds the entries that fold alike: exact snippets that differ in case (ADR-0032), and at most one that ignores case, which fires for every spelling no exact one holds; for the spelling of an exact one, the exact one wins.
+- The matcher is a trie over reversed, case-folded abbreviations. A node holds the entries that fold alike: exact snippets that differ in case (ADR-0033), and at most one that ignores case, which fires for every spelling no exact one holds; for the spelling of an exact one, the exact one wins.
 - Trigger modes per snippet: `immediate` (fires on the last character) and `delimiter` (fires when
   a delimiter follows). The delimiter set is a setting; the default is space and
   ``. , ; : ! ? ) ] } " '``. Enter and Tab are not in it (ADR-0026): the application acts on them
@@ -653,10 +659,10 @@ left at the cargo name). On Linux the endpoint names no executable and the role 
 | --- | --- | --- |
 | Library | `ListFolders`, `ListSnippets(query)`, `ListSnippetSummaries(query, offset, limit)`, `GetSnippet`, `PutSnippet(snippet, tags)`, `DeleteSnippet`, `CheckAbbreviation(abbreviation, trigger, snippet)`, `PutFolder`, `DeleteFolder`, `PutTag`, `ListTags`, `DeleteTag`, `Search(text)`, `Import(path, format)`, `Export(path, format)`, `Health`, `RecentSnippets(limit)`, `ListPendingReviews`, `ApproveSnippet(id, rev)`, `PutAttachment(path, file_name, folder)` | `LibraryChanged(revision, changed rows)` |
 | Engine control | `GetStatus`, `SetPaused`, `ExpandSnippet(id, focus)`, `DryRun(typed)`, `GetPermissions`, `OpenPermissionSettings(kind)`, `SetTestField(window)` | `StatusChanged`, `PaletteRequested(focus)` |
-| Forms | `FormAck(session)`, `FormSubmit(session, values)`, `FormCancel(session)`, `ReopenLastForm(focus?)`, `PanelFocus(panel, shown)` | `FormRequested(session, spec, focus, last_values)` |
+| Forms | `FormAck(session)`, `FormSubmit(session, values)`, `FormCancel(session)`, `ReopenLastForm(focus?)`, `PanelFocus(panel, shown)`, `TypePassword(id, focus)` (ADR-0032) | `FormRequested(session, spec, focus, last_values)` |
 | Templates | `ParseTemplate(source)`, `RenderPreview(source, values, rich)` | — |
 | Diagnostics | `RecentDiagnostics` | `DiagnosticAdded` |
-| Settings | `GetSettings`, `PutSetting`, `ListExclusions`, `PutExclusion`, `ResetUsage` | `SettingsChanged` |
+| Settings | `GetSettings`, `PutSetting`, `ListExclusions`, `PutExclusion`, `ResetUsage`, `ListPasswords`, `PutPassword(id?, label, abbreviation?, any_field, value?)`, `DeletePassword(id)` (ADR-0032) | `SettingsChanged` |
 | Sync | `OutboxRead(limit)`, `OutboxAck(results)`, `ApplyRemote(batch, position, mode)`, `PurgeFolder(id, except)`, `AttachmentAvailable(profile, sha256)`, `MissingAttachments`, `SetSyncStatus`, `SetEntitlements`; added by the sync design (task 4.1, built in task 4.4): `SyncState`, `Adopt`, `AdoptMerge`, `ReconcileBegin`, `ReconcileEnd`, `SetAccess`, `SetKnownUsers`, `PutShare`, `DeleteShare`, `SetBlocked`, `SignedOut`, `AttachmentsToUpload`, `UploadedAttachment`, `NoteAccessRemoval`, `AccessRemovals` | `OutboxChanged` |
 
 Names across the layers: the engine action `ShowForm` becomes the event `FormRequested`; the
@@ -781,6 +787,7 @@ Device-local tables, never synced:
 | `setting` | Delimiters, hotkeys, date and time formats, locale, pause state, start at login, per-app injection overrides (`injection_overrides`, ADR-0025) |
 | `app_exclusion` | Apps where Iamb does not expand or buffer |
 | `approval` | Per snippet received from someone else: the revision the user approved (§8) |
+| `password` | Passwords (ADR-0032): id, label, optional abbreviation (unique among passwords), whether it may be typed into an ordinary field. Never synced or exported; the value is an entry of the system's secret store (Credential Manager, Keychain) named after the id, never in this database |
 | `outbox` | Pending local changes for the sync agent, in order, each with the revision it was based on |
 | `sync_state` | The user's position in the server's change feed |
 | `entitlement` | The plan features last reported by the sync agent |
@@ -843,7 +850,9 @@ These hold for every phase and are what the Phase 2 privacy review checks
        and the injector's start marker are captured and typed again after it, so that they are
        not lost under the expansion, although §4.1 otherwise drops keys typed under pause
        unstored. A secure field and an excluded app refuse explicit requests, so nothing typed
-       there is captured.
+       there is captured, with one exception: a password (ADR-0032) is typed into a password
+       field, and keys typed there while it is typed are captured and typed again like any
+       others, then zeroed.
    - **One value each in ordinary memory, overwritten when it is replaced or used and when the
      listener stops:** the Windows listener's pending dead character and the first half of a
      character outside the Basic Multilingual Plane that another program is injecting
@@ -876,7 +885,9 @@ These hold for every phase and are what the Phase 2 privacy review checks
    means a question that got no answer, not "nothing to inspect": what the platform layers
    cannot see (a password prompt in a terminal, a field nobody describes, some input methods)
    counts as an ordinary field, and the remedy is the exclusion list or the pause. Those limits
-   are listed under "Detection limits" below.
+   are listed under "Detection limits" below. One exception (ADR-0032): while some saved
+   password has an abbreviation, a secure field stores keys in the buffer like any field, and
+   matches them against the passwords' abbreviations only; snippets never match there.
 8. Content that Iamb puts on the clipboard to paste is marked so that clipboard history and cloud
    clipboard services skip it, and the previous clipboard content is restored afterwards. On
    Windows that is three formats on every write and restore; on macOS the nspasteboard.org
@@ -910,6 +921,18 @@ These hold for every phase and are what the Phase 2 privacy review checks
     - Rich snippets render Markdown with raw HTML disabled and links limited to `http`, `https`
       and `mailto`.
     - Downloaded attachments are verified against their SHA-256 before use.
+11. Passwords (ADR-0032) are values in the system's secret store (the Credential Manager on
+   Windows, the Keychain on macOS), never in `library.db`, a log, an IPC answer, a sync row or
+   an export. A value crosses the UI host once, in `PutPassword` ([`Secret`]), and the service
+   reads it only to type it: as keys, never through the clipboard, either when its abbreviation
+   is typed in a field whose verdict is `Secure` (rule 7) or from a palette pick
+   (`TypePassword`) into such a field, or `Normal` for a password that allows any field; not on
+   macOS yet (ADR-0032 decision 8). A held password is cancelled by
+   any focus change after its window is known. The copies the service owns (the injection
+   request, the request's value) are overwritten after use (`iamb_core::password::wipe`); the
+   IPC frame's buffer, the OS injector's input buffers and the secret store's own copies are not
+   reached. Iamb cannot tell which website a browser shows,
+   so it does not refuse a look-alike page as a password manager's browser extension does.
 
 Threat model: Iamb protects typed text from itself (bugs, logs, sync), from other users on the
 machine, and from other members of shared folders. It does not defend against malware already
@@ -1047,7 +1070,8 @@ version 1 and never interprets it. The frame:
   the other way under the same path scheme.
 - When a rich snippet is expanded, the service resolves `attachment:` references while it builds the
   clipboard content: HTML with images embedded as data URIs, plus plain text; a snippet that is only
-  one media file is also offered as a file (a copy named after it in `run/paste/`, emptied when the
+  one media file or one image is also offered as a file (WhatsApp and Telegram paste an image from a
+  file, not from HTML; a copy named after it in `run/paste/`, emptied when the
   worker starts). A missing attachment falls back to the plain-text rendering with a `Diagnostic`
   (`attachment_missing`). Task 3.8 keeps the bytes in `attachments/<profile id>/<sha256>`
   (`iamb-store::attachments`: types read from the bytes, images up to 5 MiB, media up to 25 MiB,

@@ -62,6 +62,10 @@ pub const COMMANDS: &[&str] = &[
     // Library health and the usage reset (task 3.10).
     "library_health",
     "library_reset_usage",
+    // Passwords (`passwords.rs`, ADR-0032).
+    "library_list_passwords",
+    "library_save_password",
+    "library_delete_password",
     // The template editor's commands (`app/template_commands.rs`, task 3.4).
     "template_parse",
     "template_preview",

@@ -14,6 +14,7 @@ use crate::library::{
     self, CheckView, FolderDraft, FoldersView, HealthView, SavedView, SnippetDraft, SnippetFull,
     SummaryPage, TagDraft, TagView,
 };
+use crate::passwords::{PasswordDraft, PasswordView};
 
 type Res<T> = Result<T, CommandError>;
 
@@ -99,6 +100,39 @@ pub async fn library_set_enabled(
 ) -> Res<SavedView> {
     super::commands::caller(&window, &super::commands::LIBRARY_CALLERS)?;
     blocking(&ui, move |b| library::set_enabled(b, &id, enabled)).await
+}
+
+/// The passwords, without values (ADR-0032).
+#[tauri::command]
+pub async fn library_list_passwords(
+    ui: State<'_, Arc<Ui>>,
+    window: WebviewWindow,
+) -> Res<Vec<PasswordView>> {
+    super::commands::caller(&window, &super::commands::LIBRARY_CALLERS)?;
+    blocking(&ui, crate::passwords::list).await
+}
+
+/// Adds or changes a password; the value, when there is one, goes to the service and nowhere
+/// else.
+#[tauri::command]
+pub async fn library_save_password(
+    ui: State<'_, Arc<Ui>>,
+    window: WebviewWindow,
+    draft: PasswordDraft,
+) -> Res<PasswordView> {
+    super::commands::caller(&window, &super::commands::LIBRARY_CALLERS)?;
+    blocking(&ui, move |b| crate::passwords::save(b, draft)).await
+}
+
+/// Removes a password and its value.
+#[tauri::command]
+pub async fn library_delete_password(
+    ui: State<'_, Arc<Ui>>,
+    window: WebviewWindow,
+    id: String,
+) -> Res<()> {
+    super::commands::caller(&window, &super::commands::LIBRARY_CALLERS)?;
+    blocking(&ui, move |b| crate::passwords::delete(b, &id)).await
 }
 
 /// Creates or changes a folder.

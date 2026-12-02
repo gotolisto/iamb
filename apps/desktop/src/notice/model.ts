@@ -30,6 +30,9 @@ export function isNotice(v: unknown): v is Notice {
 /** The reason's sentence (§6.2, "In a notice"). */
 const REASONS: Record<string, string> = {
   refused_secure_field: "The cursor is in a password field. Iamb does not type there.",
+  refused_not_password_field:
+    "The cursor is not in a password field. Turn on “Any field” for this password to type it here.",
+  password_unavailable: "Its value could not be read from the system's password store.",
   refused_excluded_app: "You excluded this app.",
   refused_unknown_focus: "Iamb cannot see into this window, so it stays out.",
   refused_composing: "Your keyboard is composing text. Finish the word and try again.",

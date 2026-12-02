@@ -23,7 +23,7 @@ begin
     perform iamb_test.ok(c is not null, 'Tom''s stale write records a conflict: ' || r::text);
     r := iamb_test.call('tom', format('api.get_conflict(iamb_test.dev(''tom''), 1, %L)', c));
     perform iamb_test.ok(r ->> 'error' is null, 'Tom reads the conflict: ' || r::text);
-    perform iamb_test.ok(r::text not like '%4711%', 'no version from the private folder reaches Tom: ' || (r -> 'versions')::text);
+    perform iamb_test.ok(r::text not like '%of the safe%', 'no version from the private folder reaches Tom: ' || (r -> 'versions')::text);
     perform iamb_test.ok(not exists (select 1 from jsonb_array_elements(r -> 'versions') v where v -> 'row' ->> 'folder_id' = f2::text),
                          'no version that was in the private folder');
     perform iamb_test.eq(jsonb_array_length(r -> 'versions'), 1, 'Tom is offered the version his write replaced, and only that');
@@ -36,7 +36,7 @@ begin
     -- Ines wrote them all and is offered them all, the taken-over ones included.
     r := iamb_test.call('ines', format('api.get_conflict(iamb_test.dev(''ines''), 1, %L)', c));
     perform iamb_test.eq(jsonb_array_length(r -> 'versions'), 2, 'the owner is offered every version: ' || (r -> 'versions')::text);
-    perform iamb_test.ok(r::text like '%4711%', 'her own private version among them');
+    perform iamb_test.ok(r::text like '%of the safe%', 'her own private version among them');
     perform iamb_test.check_all();
 end $$;
 
