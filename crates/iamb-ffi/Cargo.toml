@@ -27,7 +27,17 @@ iamb-core = { path = "../iamb-core" }
 uniffi = "0.33.0"
 
 # The generated bindings contain `unsafe`, which the workspace forbids outside the platform
-# crates (docs/architecture.md section 2). This crate therefore does not inherit the workspace
-# lints. Needs an owner decision and an ADR before it lands on main; see docs/android-spike.md.
+# crates. This crate keeps the workspace lints with `unsafe` allowed and documented, exactly as
+# the two OS crates do; `crates/iamb-platform/tests/lints.rs` checks that. Proposed in ADR-0034.
 [lints.rust]
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
 missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+undocumented_unsafe_blocks = "deny"

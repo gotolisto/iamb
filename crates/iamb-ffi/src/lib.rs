@@ -149,6 +149,8 @@ fn to_ime(actions: Vec<Action>) -> Vec<ImeAction> {
         .collect()
 }
 
+// The generated bindings hand every argument over by value; that is the contract, not a choice.
+#[allow(clippy::needless_pass_by_value)]
 #[uniffi::export]
 impl ImeEngine {
     /// Builds an engine over these snippets. The engine starts suspended: call [`Self::start_input`]
@@ -156,6 +158,9 @@ impl ImeEngine {
     ///
     /// # Errors
     /// An abbreviation the model does not allow.
+    ///
+    /// # Panics
+    /// Never: the start date it sets is a valid date.
     #[uniffi::constructor]
     pub fn new(snippets: Vec<SnippetDef>) -> Result<Arc<Self>, FfiError> {
         let epoch = LocalDateTime::new(1970, 1, 1, 0, 0, 0).expect("valid date");
@@ -193,7 +198,11 @@ impl ImeEngine {
         let mut s = self.lock();
         let State { engine, clock, .. } = &mut *s;
         engine.handle(Event::FocusChanged(AppId(app)), clock);
-        let verdict = if secure { SecureState::Secure } else { SecureState::Normal };
+        let verdict = if secure {
+            SecureState::Secure
+        } else {
+            SecureState::Normal
+        };
         engine.handle(Event::SecureState(verdict), clock);
     }
 
@@ -255,14 +264,19 @@ mod tests {
     fn engine(pairs: &[(&str, &str)]) -> Arc<ImeEngine> {
         let defs = pairs
             .iter()
-            .map(|(a, b)| SnippetDef { abbreviation: (*a).into(), body: (*b).into() })
+            .map(|(a, b)| SnippetDef {
+                abbreviation: (*a).into(),
+                body: (*b).into(),
+            })
             .collect();
         ImeEngine::new(defs).expect("engine")
     }
 
     /// Types `text` the way the keyboard does: one `on_char` per character.
     fn type_text(e: &ImeEngine, text: &str) -> Vec<ImeAction> {
-        text.chars().flat_map(|c| e.on_char(c.to_string())).collect()
+        text.chars()
+            .flat_map(|c| e.on_char(c.to_string()))
+            .collect()
     }
 
     #[test]
@@ -273,7 +287,9 @@ mod tests {
             type_text(&e, "brb "),
             vec![
                 ImeAction::DeleteBack { count: 4 },
-                ImeAction::TypeText { text: "be right back".into() },
+                ImeAction::TypeText {
+                    text: "be right back".into()
+                },
                 ImeAction::TypeText { text: " ".into() },
             ]
         );
@@ -282,9 +298,15 @@ mod tests {
     #[test]
     fn nothing_before_input_starts_and_nothing_in_a_password_field() {
         let e = engine(&[("brb", "be right back")]);
-        assert!(type_text(&e, "brb ").is_empty(), "suspended until start_input");
+        assert!(
+            type_text(&e, "brb ").is_empty(),
+            "suspended until start_input"
+        );
         e.start_input("bank".into(), true);
-        assert!(type_text(&e, "brb ").is_empty(), "a password field is never matched");
+        assert!(
+            type_text(&e, "brb ").is_empty(),
+            "a password field is never matched"
+        );
         e.start_input("notes".into(), false);
         assert!(!type_text(&e, "brb ").is_empty());
     }
@@ -313,7 +335,10 @@ mod tests {
         e.start_input("notes".into(), false);
         type_text(&e, "brb");
         assert!(e.on_boundary(ImeBoundary::Enter).is_empty());
-        assert!(type_text(&e, " ").is_empty(), "the buffer was cleared by Enter");
+        assert!(
+            type_text(&e, " ").is_empty(),
+            "the buffer was cleared by Enter"
+        );
     }
 
     #[test]
@@ -321,7 +346,11 @@ mod tests {
         let e = engine(&[("sig", "Best,{cursor} Ana")]);
         e.start_input("mail".into(), false);
         let out = type_text(&e, "sig ");
-        assert!(out.iter().any(|a| matches!(a, ImeAction::MoveCaretBack { count } if *count > 0)), "{out:?}");
+        assert!(
+            out.iter()
+                .any(|a| matches!(a, ImeAction::MoveCaretBack { count } if *count > 0)),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -330,7 +359,12 @@ mod tests {
         e.set_local_time(2026, 12, 1, 9, 30, 0);
         e.start_input("notes".into(), false);
         let out = type_text(&e, "dd ");
-        assert!(out.contains(&ImeAction::TypeText { text: "2026-12-01".into() }), "{out:?}");
+        assert!(
+            out.contains(&ImeAction::TypeText {
+                text: "2026-12-01".into()
+            }),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -343,15 +377,25 @@ mod tests {
 
     #[test]
     fn a_bad_abbreviation_is_an_error_not_a_panic() {
-        let defs = vec![SnippetDef { abbreviation: String::new(), body: "x".into() }];
-        assert!(matches!(ImeEngine::new(defs), Err(FfiError::BadAbbreviation(_))));
+        let defs = vec![SnippetDef {
+            abbreviation: String::new(),
+            body: "x".into(),
+        }];
+        assert!(matches!(
+            ImeEngine::new(defs),
+            Err(FfiError::BadAbbreviation(_))
+        ));
     }
 
     #[test]
     fn set_snippets_takes_effect_for_the_next_character() {
         let e = engine(&[("brb", "be right back")]);
         e.start_input("notes".into(), false);
-        e.set_snippets(vec![SnippetDef { abbreviation: "omw".into(), body: "on my way".into() }]).expect("set");
+        e.set_snippets(vec![SnippetDef {
+            abbreviation: "omw".into(),
+            body: "on my way".into(),
+        }])
+        .expect("set");
         assert!(type_text(&e, "brb ").is_empty());
         assert!(!type_text(&e, "omw ").is_empty());
     }

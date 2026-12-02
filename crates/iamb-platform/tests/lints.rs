@@ -1,8 +1,9 @@
 //! Guards on the manifests of the platform crates (architecture §2):
 //!
-//! - `unsafe` is forbidden workspace-wide and allowed only in the two OS crates, which must
-//!   otherwise carry exactly the workspace lints (a crate cannot inherit the workspace lints
-//!   and override one, so they keep a copy);
+//! - `unsafe` is forbidden workspace-wide and allowed only in the two OS crates and in
+//!   `iamb-ffi` (the generated bindings of the Android keyboard, proposed in ADR-0034), which
+//!   must otherwise carry exactly the workspace lints (a crate cannot inherit the workspace
+//!   lints and override one, so they keep a copy);
 //! - the OS crates' dependencies are gated by target, so both crates build as empty shells
 //!   everywhere;
 //! - no networking namespace of the Windows bindings is enabled.
@@ -13,6 +14,14 @@ use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 const OS_CRATES: [&str; 2] = ["iamb-platform-windows", "iamb-platform-macos"];
+
+/// Crates other than the OS crates that may allow documented `unsafe`: the FFI bindings for the
+/// phone keyboards (ADR-0034). Every one must carry the same lint table as the OS crates.
+const FFI_CRATES: [&str; 1] = ["iamb-ffi"];
+
+fn may_allow_unsafe(name: &str) -> bool {
+    OS_CRATES.contains(&name) || FFI_CRATES.contains(&name)
+}
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -49,7 +58,7 @@ fn member_manifests(root: &Path) -> Vec<PathBuf> {
 }
 
 #[test]
-fn the_os_crates_mirror_the_workspace_lints_except_for_unsafe() {
+fn the_unsafe_crates_mirror_the_workspace_lints_except_for_unsafe() {
     let root = workspace_root();
     let workspace = manifest(&root.join("Cargo.toml"));
     let workspace_lints = table(table(&workspace, "workspace"), "lints");
@@ -72,7 +81,7 @@ fn the_os_crates_mirror_the_workspace_lints_except_for_unsafe() {
         .expect("workspace clippy lints")
         .insert("undocumented_unsafe_blocks".to_owned(), Value::from("deny"));
 
-    for name in OS_CRATES {
+    for name in OS_CRATES.into_iter().chain(FFI_CRATES) {
         let own = manifest(&root.join("crates").join(name).join("Cargo.toml"));
         assert_eq!(
             table(&own, "lints"),
@@ -93,13 +102,13 @@ fn every_other_crate_inherits_the_workspace_lints() {
             .and_then(Value::as_str)
             .expect("package name")
             .to_owned();
-        if OS_CRATES.contains(&name.as_str()) {
+        if may_allow_unsafe(&name) {
             continue;
         }
         assert_eq!(
             table(&own, "lints").get("workspace"),
             Some(&Value::Boolean(true)),
-            "{name}: only the two OS crates may leave the workspace lints (unsafe is forbidden)"
+            "{name}: only the two OS crates and the FFI crates may leave the workspace lints (unsafe is forbidden)"
         );
         checked += 1;
     }
