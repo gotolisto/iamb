@@ -67,6 +67,11 @@ jobs:
         with:
           pattern: installer-*
           path: artifacts
+      # Each installer's facts (version, signing, file name) come in an artifact of their own.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: build-info-*
+          path: info
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,8 +81,9 @@ jobs:
         run: |
           mkdir -p dist
           signing=""
-          for info in artifacts/*/build-info.json; do
-            dir="$(dirname "$info")"
+          for info in info/build-info-*/build-info.json; do
+            platform="$(basename "$(dirname "$info")")"
+            dir="artifacts/installer-${platform#build-info-}"
             installer="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['installer'])" "$info")"
             mode="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['mode'])" "$info")"
             cp "$dir/$installer" dist/

@@ -271,11 +271,13 @@ jobs:
             Linux)   files=(target/release/bundle/deb/*.deb) ;;
           esac
           [ "${#files[@]}" -eq 1 ] || { echo "expected one installer, found ${#files[@]}: ${files[*]}" >&2; exit 1; }
-          mkdir -p dist
+          mkdir -p dist info
           cp "${files[0]}" dist/
+          # What the smoke test and the release job need to know, in an artifact of its own:
+          # the installer's artifact holds the installer only, as people download it.
           printf '{"version":"%s","signed":%s,"mode":"%s","installer":"%s"}\n' \
-            "$VERSION" "$SIGNED" "$MODE" "$(basename "${files[0]}")" > dist/build-info.json
-          cat dist/build-info.json
+            "$VERSION" "$SIGNED" "$MODE" "$(basename "${files[0]}")" > info/build-info.json
+          cat info/build-info.json
       - name: Job summary
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -285,7 +287,7 @@ jobs:
           {
             echo "### Installer: $PLATFORM, version $VERSION"
             echo
-            ls dist | grep -v build-info.json | sed 's/^/- /'
+            ls dist | sed 's/^/- /'
             echo
             case "$PLATFORM:$MODE" in
               macos:developer-id) echo "**Signed** with the Developer ID certificate, hardened runtime, **notarized**; tickets stapled to the app and the disk image." ;;
@@ -300,6 +302,11 @@ jobs:
         with:
           name: installer-${{ matrix.platform }}
           path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-info-${{ matrix.platform }}
+          path: info/build-info.json
           if-no-files-found: error
 
   smoke:
@@ -322,6 +329,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: installer-${{ matrix.platform }}
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-info-${{ matrix.platform }}
           path: dist
       - name: Install, check, start, uninstall (macOS)
         if: runner.os == 'macOS'

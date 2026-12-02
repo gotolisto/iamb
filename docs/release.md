@@ -37,7 +37,9 @@ release notes say so.
 To try the pipeline without releasing: Actions, `Release`, "Run workflow" on any branch. It
 builds and signs as for a tag and runs the smoke tests, and keeps the installers as workflow
 artifacts. It publishes nothing. The `CI` workflow can also run them: "Run workflow" with
-**installers** ticked. Those builds are never signed. Pull requests never run them, because
+**installers** ticked. Those builds are never signed. Each `installer-<platform>` artifact
+holds the installer only; `build-info-<platform>` holds its version, signing and file name, which
+the smoke test and the release job read. Pull requests never run them, because
 they take 30 to 60 minutes; the `installers` job is not part of `ci-ok`.
 
 ## Secrets the owner adds
