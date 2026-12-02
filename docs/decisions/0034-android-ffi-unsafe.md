@@ -1,6 +1,6 @@
 # ADR-0034: A third kind of crate may allow documented `unsafe`: the phone keyboards' bindings
 
-Status: proposed (needs the owner's decision; raised by the Android quick test, PR #37). Amends the `unsafe` rule of architecture §2 and the guard in `crates/iamb-platform/tests/lints.rs`.
+Status: accepted (approved by the owner on 2026-12-02; raised by the Android quick test, PR #37). Amends the `unsafe` rule of architecture §2 and the guard in `crates/iamb-platform/tests/lints.rs`.
 
 **Context.** An Android keyboard is Kotlin code that calls the Rust engine. The call crosses a foreign-function boundary, and every way of making that call in Rust contains `unsafe`: hand-written JNI needs `extern "C"` and raw pointers, and UniFFI (which writes the Kotlin and the glue from the Rust types) expands to `unsafe` blocks. Architecture §2 allows `unsafe` only in the two OS crates, and a test fails CI for any other crate that does not inherit the workspace lints. The architecture already plans an `iamb-ffi` crate for iOS and Android (Phase 6).
 
