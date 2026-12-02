@@ -246,6 +246,33 @@ fn conflict_exits_1_and_names_existing() {
     );
 }
 
+#[test]
+fn exact_snippets_may_differ_only_in_case() {
+    let d = TempDir::new().unwrap();
+    let upper = ok(d.path(), &["add", "Tyy", "Thank you", "--case", "exact"]);
+    let lower = ok(d.path(), &["add", "tyy", "thank you", "--case", "exact"]);
+    assert_ne!(upper.trim(), lower.trim());
+    // The same spelling is still taken, and so is any spelling for a snippet that ignores case.
+    let err = fail(d.path(), &["add", "Tyy", "again", "--case", "exact"]);
+    assert!(
+        err.contains("already used") && err.contains(upper.trim()),
+        "{err}"
+    );
+    let adaptive = ok(d.path(), &["add", "TYY", "either", "--case", "adaptive"]);
+    let err = fail(d.path(), &["add", "tYY", "x", "--case", "insensitive"]);
+    assert!(
+        err.contains("already used") && err.contains(adaptive.trim()),
+        "{err}"
+    );
+
+    // Removing takes the spelling given; ignoring case it must name one snippet.
+    let err = fail(d.path(), &["remove", "tYy"]);
+    assert!(err.contains("fits several"), "{err}");
+    assert!(ok(d.path(), &["remove", "Tyy"]).contains("Removed Tyy"));
+    assert!(ok(d.path(), &["remove", "tyy"]).contains("Removed tyy"));
+    assert!(ok(d.path(), &["remove", "tYy"]).contains("Removed TYY"));
+}
+
 /// Review 1.9 finding 12: the store folds like the matcher, so two abbreviations that differ
 /// only in final versus medial sigma conflict instead of one silently shadowing the other.
 #[test]

@@ -89,14 +89,24 @@ fn pattern(typed: &str) -> CasePattern {
     }
 }
 
-/// Keeps the first entry of every folded abbreviation.
+/// Whether two entries hold the same place: case-ignoring entries by folded abbreviation,
+/// `exact` entries by the abbreviation as written; the two kinds never clash.
+fn same_claim(a: &MatchEntry, b: &MatchEntry) -> bool {
+    match (
+        a.case_mode == CaseMode::Exact,
+        b.case_mode == CaseMode::Exact,
+    ) {
+        (true, true) => a.abbreviation == b.abbreviation,
+        (false, false) => fold_abbr(&a.abbreviation) == fold_abbr(&b.abbreviation),
+        _ => false,
+    }
+}
+
+/// Keeps the first entry of every place.
 fn reference_kept(entries: &[MatchEntry]) -> Vec<MatchEntry> {
     let mut kept: Vec<MatchEntry> = Vec::new();
     for e in entries {
-        if !kept
-            .iter()
-            .any(|k| fold_abbr(&k.abbreviation) == fold_abbr(&e.abbreviation))
-        {
+        if !kept.iter().any(|k| same_claim(k, e)) {
             kept.push(e.clone());
         }
     }
@@ -107,7 +117,7 @@ fn reference_lookup(kept: &[MatchEntry], buf: &RefBuffer) -> Option<Match> {
     let b = &buf.chars;
     let &last = b.last()?;
     // (typed_chars, is_immediate, match)
-    let mut best: Option<(usize, bool, Match)> = None;
+    let mut best: Option<(usize, bool, bool, Match)> = None;
     for e in kept {
         let (end, delimiter) = match e.trigger {
             Trigger::Immediate => (b.len(), None),
@@ -142,14 +152,21 @@ fn reference_lookup(kept: &[MatchEntry], buf: &RefBuffer) -> Option<Match> {
                 CasePattern::AsWritten
             };
             let immediate = e.trigger == Trigger::Immediate;
+            let exact = e.case_mode == CaseMode::Exact;
+            // Longest wins; then the immediate one; then the `exact` one over a case-ignoring one.
             let better = match best {
                 None => true,
-                Some((bk, bimm, _)) => k > bk || (k == bk && immediate && !bimm),
+                Some((bk, bimm, bexact, _)) => {
+                    k > bk
+                        || (k == bk && immediate && !bimm)
+                        || (k == bk && immediate == bimm && exact && !bexact)
+                }
             };
             if better {
                 best = Some((
                     k,
                     immediate,
+                    exact,
                     Match {
                         snippet: e.snippet,
                         typed_chars: k,
@@ -160,7 +177,7 @@ fn reference_lookup(kept: &[MatchEntry], buf: &RefBuffer) -> Option<Match> {
             }
         }
     }
-    best.map(|(_, _, m)| m)
+    best.map(|(_, _, _, m)| m)
 }
 
 // ---------------------------------------------------------------------------------------------

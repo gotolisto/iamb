@@ -395,10 +395,11 @@ fn apply(
 fn admit(
     on_conflict: OnConflict,
     taken: &HashMap<String, Id>,
+    claim: &str,
     abbreviation: &Abbreviation,
     location: &str,
 ) -> Result<bool, TransferError> {
-    match taken.get(&abbreviation.fold_key()) {
+    match taken.get(claim) {
         None => Ok(true),
         Some(&existing) => match on_conflict {
             OnConflict::Skip => Ok(false),
@@ -411,7 +412,7 @@ fn admit(
     }
 }
 
-/// Fold keys of the live snippets of `profile`, with their ids.
+/// Claim keys of the live snippets of `profile`, with their ids.
 fn profile_abbreviations(w: &WriteTx<'_>, profile: Id) -> Result<HashMap<String, Id>, StoreError> {
     let folders: HashSet<Id> = w
         .list::<Folder>(ListOptions::LIVE)?
@@ -422,7 +423,7 @@ fn profile_abbreviations(w: &WriteTx<'_>, profile: Id) -> Result<HashMap<String,
     Ok(w.list::<Snippet>(ListOptions::LIVE)?
         .into_iter()
         .filter(|s| folders.contains(&s.folder_id))
-        .map(|s| (s.abbreviation.fold_key(), s.meta.id))
+        .map(|s| (s.abbreviation.claim_key(s.case_mode), s.meta.id))
         .collect())
 }
 
@@ -546,7 +547,7 @@ fn encode_json(
     snippets.sort_by_key(|s| {
         (
             path_of(&paths, s.folder_id),
-            s.abbreviation.fold_key(),
+            s.abbreviation.claim_key(s.case_mode),
             s.meta.id,
         )
     });
@@ -554,7 +555,7 @@ fn encode_json(
     tags.sort_by(|a, b| a.name.cmp(&b.name).then(a.meta.id.cmp(&b.meta.id)));
     let snippet_keys: HashMap<Id, String> = snippets
         .iter()
-        .map(|s| (s.meta.id, s.abbreviation.fold_key()))
+        .map(|s| (s.meta.id, s.abbreviation.claim_key(s.case_mode)))
         .collect();
     let tag_names: HashMap<Id, String> = tags.iter().map(|t| (t.meta.id, t.name.clone())).collect();
     let mut links = lib.snippet_tags.clone();
@@ -620,7 +621,11 @@ fn encode_csv(lib: &Library) -> Result<(Vec<u8>, ExportSummary), TransferError> 
         .collect();
     rows.sort_by(|(pa, a), (pb, b)| {
         pa.cmp(pb)
-            .then_with(|| a.abbreviation.fold_key().cmp(&b.abbreviation.fold_key()))
+            .then_with(|| {
+                a.abbreviation
+                    .claim_key(a.case_mode)
+                    .cmp(&b.abbreviation.claim_key(b.case_mode))
+            })
             .then_with(|| a.meta.id.cmp(&b.meta.id))
     });
 
@@ -1133,6 +1138,36 @@ fn lookup(map: &HashMap<Id, Id>, old: Id, location: &str) -> Result<Id, Transfer
         .ok_or_else(|| invalid(location, format!("id {old} is not in the file")))
 }
 
+/// Which snippets of a JSON file the import writes: those whose place in the library is free, or
+/// all of them under `OnConflict::Skip`'s counting (a conflict under `Fail` is an error).
+fn admit_snippets(
+    w: &WriteTx<'_>,
+    ctx: Ctx,
+    plan: &JsonPlan,
+    summary: &mut ImportSummary,
+) -> Result<Vec<bool>, TransferError> {
+    let mut taken = profile_abbreviations(w, ctx.profile)?;
+    let mut admitted = Vec::with_capacity(plan.doc.snippets.len());
+    for (i, src) in plan.doc.snippets.iter().enumerate() {
+        let location = format!("snippets[{i}]");
+        let claim = src.abbreviation.claim_key(src.case_mode);
+        let ok = admit(
+            ctx.on_conflict,
+            &taken,
+            &claim,
+            &src.abbreviation,
+            &location,
+        )?;
+        if ok {
+            taken.insert(claim, plan.snippets[&src.meta.id]);
+        } else {
+            summary.snippets_skipped += 1;
+        }
+        admitted.push(ok);
+    }
+    Ok(admitted)
+}
+
 fn write_json(
     w: &mut WriteTx<'_>,
     ctx: Ctx,
@@ -1144,18 +1179,7 @@ fn write_json(
 
     // Decide which snippets are written first, so that folders and tags are created only for
     // what the import really adds.
-    let mut taken = profile_abbreviations(w, ctx.profile)?;
-    let mut admitted = Vec::with_capacity(plan.doc.snippets.len());
-    for (i, src) in plan.doc.snippets.iter().enumerate() {
-        let location = format!("snippets[{i}]");
-        let ok = admit(ctx.on_conflict, &taken, &src.abbreviation, &location)?;
-        if ok {
-            taken.insert(src.abbreviation.fold_key(), plan.snippets[&src.meta.id]);
-        } else {
-            summary.snippets_skipped += 1;
-        }
-        admitted.push(ok);
-    }
+    let admitted = admit_snippets(w, ctx, plan, &mut summary)?;
     let fully_skipped = summary.snippets_skipped > 0 && !admitted.contains(&true);
     let needed_folders = plan.needed_folders(&admitted, fully_skipped);
     let needed_tags = plan.needed_tags(&admitted, fully_skipped);
@@ -1486,6 +1510,24 @@ impl Folders {
         Ok(out)
     }
 
+    /// The case mode a snippet in the folder at `path` gets when the file does not say: the
+    /// folder's own default, or the global one when the folder does not exist yet (a folder
+    /// created by the import has no defaults).
+    fn default_case_mode(&self, path: &[String]) -> CaseMode {
+        let mut parent = None;
+        let mut leaf = None;
+        for name in path {
+            let Some(&id) = self.by_key.get(&(parent, name.clone())) else {
+                return CaseMode::Insensitive;
+            };
+            parent = Some(id);
+            leaf = Some(id);
+        }
+        leaf.and_then(|id| self.defaults.get(&id))
+            .and_then(|d| d.case_mode)
+            .unwrap_or(CaseMode::Insensitive)
+    }
+
     /// The id of the folder at the end of `path`, creating missing folders on the way.
     fn ensure_path(
         &mut self,
@@ -1593,7 +1635,17 @@ fn write_csv(
     let mut taken = profile_abbreviations(w, ctx.profile)?;
     for row in rows {
         // Decide before creating anything for the row, so a skipped row leaves no folders behind.
-        if !admit(ctx.on_conflict, &taken, &row.abbreviation, &row.location)? {
+        let case_mode = row
+            .case_mode
+            .unwrap_or_else(|| folders.default_case_mode(&row.folder));
+        let claim = row.abbreviation.claim_key(case_mode);
+        if !admit(
+            ctx.on_conflict,
+            &taken,
+            &claim,
+            &row.abbreviation,
+            &row.location,
+        )? {
             summary.snippets_skipped += 1;
             continue;
         }
@@ -1610,7 +1662,7 @@ fn write_csv(
         );
         apply_overrides(&mut snippet, row);
         at(w.put(&snippet, ctx.now), &row.location)?;
-        taken.insert(row.abbreviation.fold_key(), id);
+        taken.insert(claim, id);
         summary.snippets_imported += 1;
         for name in &row.tags {
             let tag_id = ensure_tag(w, ctx, &mut tags, name, &row.location, new_id, &mut summary)?;

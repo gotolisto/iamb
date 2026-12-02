@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use crate::datetime::{Format, Locale};
 use crate::matcher::{Delimiters, MatchEntry, Matcher, Shadowing};
-use crate::model::{Abbreviation, CaseMode, Id, Snippet, SnippetKind, Trigger, fold_abbreviation};
+use crate::model::{
+    Abbreviation, CaseMode, EXACT_KEY_PREFIX, Id, Snippet, SnippetKind, Trigger, fold_abbreviation,
+};
 use crate::template::{Compiler, Resolved, SnippetSource, TemplateError};
 
 /// The engine settings that are part of a snapshot (architecture §4.3: settings are not in the
@@ -73,8 +75,9 @@ struct Inner {
     settings: EngineSettings,
     entries: Vec<Entry>,
     by_id: HashMap<Id, usize>,
-    /// Fold key → index of the snippet that holds it.
-    by_fold_key: HashMap<String, usize>,
+    /// Claim key ([`Abbreviation::claim_key`](crate::model::Abbreviation::claim_key)) → index of
+    /// the snippet that holds it.
+    by_claim: HashMap<String, usize>,
     matcher: Matcher,
     /// The passwords' abbreviations (ADR-0032), matched only in a password field.
     passwords: Matcher,
@@ -88,8 +91,8 @@ struct Inner {
 /// with `Event::SnapshotChanged`.
 ///
 /// - The **reference set** is every non-deleted snippet passed to [`build`](Self::build), in
-///   precedence order: of two snippets whose abbreviations fold to the same key, the first
-///   holds the abbreviation and the later one neither triggers nor resolves. `{snippet}` lookups
+///   precedence order: of two snippets with the same claim key (abbreviations that fold alike,
+///   unless both are `exact` and written differently), the first holds the abbreviation and the later one neither triggers nor resolves. `{snippet}` lookups
 ///   use it ([`SnippetSource`] is implemented on the snapshot), including disabled snippets.
 /// - The **matchable set** is the enabled subset whose template parses, minus duplicates.
 ///   Typing matches against it. A matched snippet whose template fails to resolve emits a
@@ -134,7 +137,7 @@ impl Snapshot {
         );
         let mut entries: Vec<Entry> = Vec::new();
         let mut by_id = HashMap::new();
-        let mut by_fold_key: HashMap<String, usize> = HashMap::new();
+        let mut by_claim: HashMap<String, usize> = HashMap::new();
         let mut excluded = Vec::new();
 
         for snippet in reference {
@@ -142,8 +145,8 @@ impl Snapshot {
                 continue;
             }
             let index = entries.len();
-            let key = snippet.abbreviation.fold_key();
-            if let Some(&holder) = by_fold_key.get(&key) {
+            let key = snippet.abbreviation.claim_key(snippet.case_mode);
+            if let Some(&holder) = by_claim.get(&key) {
                 excluded.push(Exclusion {
                     snippet: snippet.meta.id,
                     reason: ExclusionReason::Duplicate {
@@ -151,7 +154,7 @@ impl Snapshot {
                     },
                 });
             } else {
-                by_fold_key.insert(key, index);
+                by_claim.insert(key, index);
             }
             by_id.insert(snippet.meta.id, index);
             entries.push(Entry {
@@ -167,14 +170,15 @@ impl Snapshot {
         let compiled: Vec<Option<Result<Result<Resolved, TemplateError>, TemplateError>>> = {
             let source = RefSource {
                 entries: &entries,
-                by_fold_key: &by_fold_key,
+                by_claim: &by_claim,
             };
             let mut compiler = Compiler::new(&source);
             entries
                 .iter()
                 .enumerate()
                 .map(|(i, e)| {
-                    let holds = by_fold_key.get(&e.snippet.abbreviation.fold_key()) == Some(&i);
+                    let key = e.snippet.abbreviation.claim_key(e.snippet.case_mode);
+                    let holds = by_claim.get(&key) == Some(&i);
                     holds.then(|| {
                         compiler.resolve_snippet(e.snippet.abbreviation.as_str(), &e.snippet.body)
                     })
@@ -213,7 +217,7 @@ impl Snapshot {
                 settings,
                 entries,
                 by_id,
-                by_fold_key,
+                by_claim,
                 matcher,
                 passwords: password_matcher,
                 excluded,
@@ -305,11 +309,11 @@ impl Default for Snapshot {
 
 impl SnippetSource for Snapshot {
     fn body(&self, abbreviation: &str) -> Option<&str> {
-        lookup_body(&self.inner.entries, &self.inner.by_fold_key, abbreviation)
+        lookup_body(&self.inner.entries, &self.inner.by_claim, abbreviation)
     }
 
     fn is_rich(&self, abbreviation: &str) -> bool {
-        lookup_rich(&self.inner.entries, &self.inner.by_fold_key, abbreviation)
+        lookup_rich(&self.inner.entries, &self.inner.by_claim, abbreviation)
     }
 }
 
@@ -327,36 +331,46 @@ impl fmt::Debug for Snapshot {
 /// snippet that holds the folded abbreviation resolves.
 struct RefSource<'a> {
     entries: &'a [Entry],
-    by_fold_key: &'a HashMap<String, usize>,
+    by_claim: &'a HashMap<String, usize>,
 }
 
 impl SnippetSource for RefSource<'_> {
     fn body(&self, abbreviation: &str) -> Option<&str> {
-        lookup_body(self.entries, self.by_fold_key, abbreviation)
+        lookup_body(self.entries, self.by_claim, abbreviation)
     }
 
     fn is_rich(&self, abbreviation: &str) -> bool {
-        lookup_rich(self.entries, self.by_fold_key, abbreviation)
+        lookup_rich(self.entries, self.by_claim, abbreviation)
     }
 }
 
-fn lookup_rich(
-    entries: &[Entry],
-    by_fold_key: &HashMap<String, usize>,
+/// The snippet `{snippet:abbreviation}` names: the abbreviation is compared as written. An
+/// `exact` snippet holds its own spelling; a case-ignoring one is found by its folded key.
+fn find<'a>(
+    entries: &'a [Entry],
+    by_claim: &HashMap<String, usize>,
     abbreviation: &str,
-) -> bool {
-    by_fold_key
-        .get(&fold_abbreviation(abbreviation))
-        .map(|&i| &entries[i].snippet)
-        .is_some_and(|s| s.abbreviation.as_str() == abbreviation && s.kind == SnippetKind::Rich)
+) -> Option<&'a Snippet> {
+    let exact_key: String = [EXACT_KEY_PREFIX]
+        .into_iter()
+        .chain(abbreviation.chars())
+        .collect();
+    if let Some(&i) = by_claim.get(&exact_key) {
+        return Some(&entries[i].snippet);
+    }
+    let &i = by_claim.get(&fold_abbreviation(abbreviation))?;
+    let snippet = &entries[i].snippet;
+    (snippet.abbreviation.as_str() == abbreviation).then_some(snippet)
+}
+
+fn lookup_rich(entries: &[Entry], by_claim: &HashMap<String, usize>, abbreviation: &str) -> bool {
+    find(entries, by_claim, abbreviation).is_some_and(|s| s.kind == SnippetKind::Rich)
 }
 
 fn lookup_body<'a>(
     entries: &'a [Entry],
-    by_fold_key: &HashMap<String, usize>,
+    by_claim: &HashMap<String, usize>,
     abbreviation: &str,
 ) -> Option<&'a str> {
-    let &i = by_fold_key.get(&fold_abbreviation(abbreviation))?;
-    let snippet = &entries[i].snippet;
-    (snippet.abbreviation.as_str() == abbreviation).then_some(snippet.body.as_str())
+    find(entries, by_claim, abbreviation).map(|s| s.body.as_str())
 }

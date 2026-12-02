@@ -168,7 +168,8 @@ pub struct ListArgs {
 /// Arguments of `iamb remove`.
 #[derive(Debug, Args)]
 pub struct RemoveArgs {
-    /// The abbreviation of the snippet to remove (case-insensitive).
+    /// The abbreviation of the snippet to remove. Matched as written first, then ignoring case
+    /// (which must fit one snippet only).
     pub abbreviation: String,
 }
 

@@ -944,6 +944,12 @@ pub enum RequestBody {
         abbreviation: String,
         /// The trigger it would have: `immediate` or `delimiter`.
         trigger: String,
+        /// The case mode it would have: `exact`, `insensitive` or `adaptive`. An `exact`
+        /// snippet holds only the spelling it is written with; the others hold every spelling.
+        /// Absent means a case-ignoring snippet (what a client that does not know the field
+        /// meant).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        case_mode: Option<String>,
         /// The snippet being edited, left out of the comparison.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         snippet: Option<Id>,
@@ -1777,8 +1783,8 @@ pub enum ResponseBody {
     },
     /// What saving an abbreviation would run into.
     AbbreviationCheck {
-        /// The snippet that has this abbreviation already (compared case-folded, §4.4):
-        /// saving would be refused with `conflict`.
+        /// The snippet that holds this abbreviation already (§4.4; `exact` snippets by spelling,
+        /// the others case-folded): saving would be refused with `conflict`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         conflict: Option<Id>,
         /// Snippets it would hide: it expands immediately and their abbreviations start with

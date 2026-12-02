@@ -54,15 +54,21 @@
 //!   with the most typed characters wins. If an immediate and a delimiter candidate match on the
 //!   same keystroke (the last character is a delimiter that also ends an immediate
 //!   abbreviation), the longer abbreviation wins and on equal length the immediate one wins.
-//!   Two different candidates of the same trigger can never have the same length, because their
-//!   folded keys would be equal and the second would have been dropped as a duplicate.
+//!   Two candidates of the same trigger can have the same length only when their abbreviations
+//!   fold alike, and then at most one is case-ignoring: the other ones are `exact` entries that
+//!   differ in case (`Tyy`, `tyy`). See "Same letters, different case" below.
+//! - **Same letters, different case.** `exact` snippets may share a folded key as long as they
+//!   are written differently, so `Tyy` and `tyy` can both exist; at most one case-ignoring
+//!   snippet holds a folded key. When several of them match the typed text, the `exact` one wins
+//!   (it is the more specific), and the case-ignoring one fires for every other spelling.
 //! - **Shadowing.** Because lookup runs after every keystroke, an immediate abbreviation that is
 //!   a prefix of a longer one fires first and hides it (`ad` hides `add`). [`Matcher::shadowed`]
 //!   lists such pairs for library health.
-//! - **Duplicates.** The store keeps abbreviations unique by fold key, but [`Matcher::build`]
-//!   does not rely on it: of two entries with the same folded key (which includes every pair
-//!   with equal fold keys), the first is kept and the rest are listed by
-//!   [`Matcher::duplicates`]. Build never fails.
+//! - **Duplicates.** The store keeps abbreviations unique by claim key
+//!   ([`Abbreviation::claim_key`]), but [`Matcher::build`] does not rely on it: of two entries
+//!   with the same claim (the same folded key for case-ignoring entries, the same text for
+//!   `exact` ones; a case-ignoring and an `exact` entry do not clash), the first is kept and
+//!   the rest are listed by [`Matcher::duplicates`]. Build never fails.
 
 mod buffer;
 mod trie;
@@ -275,6 +281,9 @@ struct Entry {
     trigger: Trigger,
     case_mode: CaseMode,
     word_start: bool,
+    /// The next entry of the same trigger whose abbreviation folds alike (see the module docs,
+    /// "Same letters, different case"). The trie holds the first of the chain.
+    next: Option<usize>,
 }
 
 /// Folds one typed or abbreviation character for matching (see the module docs). The same
@@ -304,9 +313,8 @@ pub struct Matcher {
 impl Matcher {
     /// Builds a matcher from the matchable set and the delimiter setting.
     ///
-    /// An entry whose folded abbreviation equals an earlier entry's is dropped (the first
-    /// wins) and listed in [`duplicates`](Self::duplicates). Equal [`Abbreviation::fold_key`]s
-    /// always fold equal, and the converse holds too: both use one folding function.
+    /// An entry that claims the same place as an earlier one (see the module docs, "Duplicates")
+    /// is dropped (the first wins) and listed in [`duplicates`](Self::duplicates).
     ///
     /// # Panics
     ///
@@ -315,13 +323,22 @@ impl Matcher {
     pub fn build(entries: impl IntoIterator<Item = MatchEntry>, delimiters: Delimiters) -> Self {
         let mut kept: Vec<Entry> = Vec::new();
         let mut duplicates = Vec::new();
-        let mut by_match_key: BTreeMap<Vec<char>, usize> = BTreeMap::new();
-        let mut immediate = TrieBuilder::new();
-        let mut delimited = TrieBuilder::new();
+        // The place an entry holds: the folded key for a case-ignoring entry, the abbreviation as
+        // written for an exact one (`Abbreviation::claim_key`). The value is the holder.
+        let mut claims: BTreeMap<(bool, Vec<char>), usize> = BTreeMap::new();
+        // Per trigger, the entries that fold alike, in input order.
+        let mut immediate_groups: BTreeMap<Vec<char>, Vec<usize>> = BTreeMap::new();
+        let mut delimited_groups: BTreeMap<Vec<char>, Vec<usize>> = BTreeMap::new();
 
         for e in entries {
+            let exact = e.case_mode == CaseMode::Exact;
             let key = match_key(e.abbreviation.as_str().chars());
-            if let Some(&i) = by_match_key.get(&key) {
+            let claim = if exact {
+                (true, e.abbreviation.as_str().chars().collect())
+            } else {
+                (false, key.clone())
+            };
+            if let Some(&i) = claims.get(&claim) {
                 duplicates.push(Duplicate {
                     kept: kept[i].snippet,
                     dropped: e.snippet,
@@ -329,21 +346,37 @@ impl Matcher {
                 continue;
             }
             let index = kept.len();
-            let trie = match e.trigger {
-                Trigger::Immediate => &mut immediate,
-                Trigger::Delimiter => &mut delimited,
+            claims.insert(claim, index);
+            let groups = match e.trigger {
+                Trigger::Immediate => &mut immediate_groups,
+                Trigger::Delimiter => &mut delimited_groups,
             };
-            let clash = trie.insert(key.iter().rev().copied(), index);
-            debug_assert!(clash.is_none(), "match keys are deduplicated above");
-            by_match_key.insert(key, index);
+            groups.entry(key).or_default().push(index);
             kept.push(Entry {
                 snippet: e.snippet,
                 chars: e.abbreviation.as_str().chars().collect(),
                 trigger: e.trigger,
                 case_mode: e.case_mode,
                 word_start: e.word_start,
+                next: None,
             });
         }
+
+        let mut build_trie = |groups: BTreeMap<Vec<char>, Vec<usize>>| {
+            let mut trie = TrieBuilder::new();
+            for (key, mut members) in groups {
+                // An exact entry is tried before the case-ignoring one: it is the more specific.
+                members.sort_by_key(|&i| kept[i].case_mode != CaseMode::Exact);
+                for pair in members.windows(2) {
+                    kept[pair[0]].next = Some(pair[1]);
+                }
+                let clash = trie.insert(key.iter().rev().copied(), members[0]);
+                debug_assert!(clash.is_none(), "match keys are grouped above");
+            }
+            trie
+        };
+        let immediate = build_trie(immediate_groups);
+        let delimited = build_trie(delimited_groups);
 
         Self {
             entries: kept.into_boxed_slice(),
@@ -403,11 +436,15 @@ impl Matcher {
                 };
             }
             // Only whole typed characters can end a match.
-            if let Some(index) = trie.entry(node) {
-                let start = typed.len() - (consumed + 1);
-                if self.accepts(&self.entries[index], typed, start, truncated) {
+            let mut candidate = trie.entry(node);
+            let start = typed.len() - (consumed + 1);
+            while let Some(index) = candidate {
+                let entry = &self.entries[index];
+                if self.accepts(entry, typed, start, truncated) {
                     best = Some((consumed + 1, index));
+                    break;
                 }
+                candidate = entry.next;
             }
         }
         best

@@ -47,6 +47,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "password_abbreviation",
         sql: include_str!("../migrations/0005_password_abbreviation.sql"),
     },
+    Migration {
+        version: 6,
+        name: "exact_abbreviation_keys",
+        sql: include_str!("../migrations/0006_exact_abbreviation_keys.sql"),
+    },
 ];
 
 /// The schema version this build creates and understands.

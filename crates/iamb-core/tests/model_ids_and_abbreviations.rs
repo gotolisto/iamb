@@ -130,6 +130,21 @@ fn abbreviation_fold_key() {
     assert_eq!(Abbreviation::new("ÄBC").unwrap().as_str(), "ÄBC");
 }
 
+#[test]
+fn abbreviation_claim_key() {
+    use iamb_core::model::CaseMode::{Adaptive, Exact, Insensitive};
+    let key = |s: &str, m| Abbreviation::new(s).unwrap().claim_key(m);
+    // Case-ignoring snippets claim every spelling.
+    assert_eq!(key("Tyy", Insensitive), "tyy");
+    assert_eq!(key("Tyy", Adaptive), key("tyy", Insensitive));
+    // Exact ones claim their own spelling, so two spellings can coexist...
+    assert_ne!(key("Tyy", Exact), key("tyy", Exact));
+    assert_eq!(key("Tyy", Exact), "\u{1}Tyy");
+    // ...and an exact claim never equals a case-ignoring one, whatever the text is.
+    assert_ne!(key("tyy", Exact), key("tyy", Insensitive));
+    assert_ne!(key("=a", Insensitive), key("a", Exact));
+}
+
 /// Review 1.9 finding 12: the fold key folds like the matcher (per character, final sigma as
 /// sigma), so the store's uniqueness check rejects what the matcher would treat as one.
 #[test]

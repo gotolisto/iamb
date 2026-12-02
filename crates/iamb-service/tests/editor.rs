@@ -9,7 +9,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::{Harness, LIBRARY, id, wait_event};
-use iamb_core::model::{Abbreviation, Snippet, SyncMeta, Tag, Timestamp};
+use iamb_core::model::{Abbreviation, CaseMode, Snippet, SyncMeta, Tag, Timestamp};
 use iamb_ipc::{
     ChangedRows, Client, ErrorCode, EventBody, PreviewPart, RequestBody, ResponseBody, Role,
     SearchField, Secret, SnippetQuery, TagEntry,
@@ -417,6 +417,68 @@ fn a_summary_says_whether_the_snippet_asks_for_values_wherever_the_field_is() {
     );
 }
 
+/// An `exact` snippet holds only its own spelling, so `Brb` is free beside an exact `brb`, while
+/// a case-ignoring one holds every spelling.
+#[test]
+fn the_check_knows_that_an_exact_abbreviation_holds_its_own_spelling() {
+    let h = Harness::start(LIBRARY);
+    let mut ui = h.client(Role::Ui);
+    let check = |ui: &mut Client, abbreviation: &str, case_mode: Option<&str>| match call(
+        ui,
+        RequestBody::CheckAbbreviation {
+            abbreviation: abbreviation.to_owned(),
+            trigger: "delimiter".to_owned(),
+            case_mode: case_mode.map(str::to_owned),
+            snippet: None,
+        },
+    ) {
+        ResponseBody::AbbreviationCheck { conflict, .. } => conflict,
+        other => panic!("unexpected {other:?}"),
+    };
+    // "brb" ignores case: every spelling is taken, whatever the new snippet's case mode would
+    // be... except that an exact one holds a place of its own.
+    assert_eq!(check(&mut ui, "Brb", None), Some(id(1)));
+    assert_eq!(check(&mut ui, "Brb", Some("adaptive")), Some(id(1)));
+    assert_eq!(check(&mut ui, "Brb", Some("exact")), None);
+
+    // Make it exact.
+    let mut brb = match call(&mut ui, RequestBody::GetSnippet { id: id(1) }) {
+        ResponseBody::Snippet { snippet, .. } => snippet,
+        other => panic!("unexpected {other:?}"),
+    };
+    brb.case_mode = CaseMode::Exact;
+    call(
+        &mut ui,
+        RequestBody::PutSnippet {
+            snippet: brb,
+            tags: None,
+        },
+    );
+    assert_eq!(check(&mut ui, "brb", Some("exact")), Some(id(1)));
+    assert_eq!(
+        check(&mut ui, "Brb", Some("exact")),
+        None,
+        "another spelling"
+    );
+    assert_eq!(
+        check(&mut ui, "Brb", None),
+        None,
+        "the folded key is free now"
+    );
+    assert_eq!(
+        code(
+            &mut ui,
+            RequestBody::CheckAbbreviation {
+                abbreviation: "brb".to_owned(),
+                trigger: "delimiter".to_owned(),
+                case_mode: Some("loud".to_owned()),
+                snippet: None,
+            }
+        ),
+        Some(ErrorCode::Invalid)
+    );
+}
+
 #[test]
 fn an_abbreviation_is_checked_without_saving() {
     let h = Harness::start(LIBRARY);
@@ -426,6 +488,7 @@ fn an_abbreviation_is_checked_without_saving() {
         RequestBody::CheckAbbreviation {
             abbreviation: abbreviation.to_owned(),
             trigger: trigger.to_owned(),
+            case_mode: None,
             snippet,
         },
     ) {
@@ -460,6 +523,7 @@ fn an_abbreviation_is_checked_without_saving() {
             RequestBody::CheckAbbreviation {
                 abbreviation: "a b".to_owned(),
                 trigger: "delimiter".to_owned(),
+                case_mode: None,
                 snippet: None
             }
         ),

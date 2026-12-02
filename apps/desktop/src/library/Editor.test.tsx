@@ -51,6 +51,20 @@ describe("the abbreviation's messages", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
+  it("lets another capitalisation stand beside a snippet once the case must match exactly", async () => {
+    const { user, abbreviation } = await openNew();
+    await user.type(abbreviation, "TY"); // the folder's prefix makes it `;rTY`
+    // `;rty` ignores case, so `;rTY` is taken in any capitals, and the message says how out.
+    const alert = await screen.findByRole("alert", { name: /already the abbreviation/ });
+    expect(alert.textContent).toContain("in any capitals");
+    expect(alert.textContent).toContain("To keep both, set Capital letters to “Exactly as written” on each.");
+    // Matching the case exactly claims only that spelling: no clash with `;rty`.
+    await user.keyboard("{Control>}{Shift>}o{/Shift}{/Control}");
+    await user.click(screen.getByRole("radio", { name: /^Exactly as written/ }));
+    await waitFor(() => expect(screen.queryByRole("alert", { name: /already the abbreviation/ })).toBeNull());
+    expect(abbreviation.getAttribute("aria-invalid")).not.toBe("true");
+  });
+
   it("says what an empty abbreviation or one with a space needs", async () => {
     const { user, abbreviation } = await openNew();
     await user.type(abbreviation, "x");

@@ -6,7 +6,7 @@ use common::{
     Ids, T0, TestResult, attachment, folder, folder_share, group, membership, profile, snippet,
     snippet_attachment, snippet_tag, t, tag,
 };
-use iamb_core::model::{Id, Permission, Role, SnippetKind, SyncMeta, Trigger};
+use iamb_core::model::{CaseMode, Id, Permission, Role, SnippetKind, SyncMeta, Trigger};
 use iamb_store::{
     AppExclusion, EntityKind, ListOptions, MAX_FOLDER_DEPTH, OutboxEntry, OutboxOp, Record, Store,
     StoreError,
@@ -375,6 +375,61 @@ fn abbreviations_are_unique_per_profile_under_case_folding() -> TestResult {
         store.put_snippet(&snippet(first, f, "Sig"), t(4)),
         Err(StoreError::AbbreviationConflict { existing, .. }) if existing == reuse
     ));
+    Ok(())
+}
+
+fn with_case(mut s: iamb_core::model::Snippet, case_mode: CaseMode) -> iamb_core::model::Snippet {
+    s.case_mode = case_mode;
+    s
+}
+
+#[test]
+fn exact_snippets_hold_their_own_spelling() -> TestResult {
+    let (mut store, mut ids, _p, f) = setup()?;
+    let upper = ids.next();
+    let lower = ids.next();
+    store.put_snippet(&with_case(snippet(upper, f, "Tyy"), CaseMode::Exact), T0)?;
+    // Another spelling of an exact abbreviation is free for an exact snippet.
+    store.put_snippet(&with_case(snippet(lower, f, "tyy"), CaseMode::Exact), T0)?;
+    // The same spelling is not.
+    assert!(matches!(
+        store.put_snippet(&with_case(snippet(ids.next(), f, "Tyy"), CaseMode::Exact), T0),
+        Err(StoreError::AbbreviationConflict { existing, .. }) if existing == upper
+    ));
+    // Each can be edited without clashing with the other.
+    let mut edited = with_case(snippet(upper, f, "Tyy"), CaseMode::Exact);
+    edited.body = "Thank you".into();
+    store.put_snippet(&edited, t(1))?;
+
+    // A case-ignoring snippet claims the folded key, which neither exact snippet holds, and a
+    // second one cannot.
+    let adaptive = ids.next();
+    store.put_snippet(
+        &with_case(snippet(adaptive, f, "TYY"), CaseMode::Adaptive),
+        t(2),
+    )?;
+    assert!(matches!(
+        store.put_snippet(&snippet(ids.next(), f, "tyy"), t(3)),
+        Err(StoreError::AbbreviationConflict { existing, .. }) if existing == adaptive
+    ));
+    // Turning the exact snippet case-ignoring makes it claim the folded key: refused while the
+    // adaptive one holds it, fine once that is gone.
+    assert!(matches!(
+        store.put_snippet(&with_case(snippet(lower, f, "tyy"), CaseMode::Insensitive), t(4)),
+        Err(StoreError::AbbreviationConflict { existing, .. }) if existing == adaptive
+    ));
+    store.delete_snippet(adaptive, t(5))?;
+    store.put_snippet(
+        &with_case(snippet(lower, f, "tyy"), CaseMode::Insensitive),
+        t(6),
+    )?;
+    // And back: the exact spelling is still free of any other exact snippet.
+    store.put_snippet(&with_case(snippet(lower, f, "tyy"), CaseMode::Exact), t(7))?;
+    // A third spelling is free as well.
+    store.put_snippet(
+        &with_case(snippet(ids.next(), f, "TYY"), CaseMode::Exact),
+        t(8),
+    )?;
     Ok(())
 }
 

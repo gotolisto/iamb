@@ -373,7 +373,34 @@ impl Abbreviation {
     pub fn fold_key(&self) -> String {
         fold_abbreviation(&self.0)
     }
+
+    /// The key under which a snippet with this abbreviation and `case_mode` holds its place in a
+    /// library; two live snippets of one profile may not have the same claim key.
+    ///
+    /// A snippet that ignores case (`insensitive`, `adaptive`) claims every spelling of the
+    /// abbreviation, so its key is the [`fold_key`](Self::fold_key). A snippet whose case mode is
+    /// `exact` claims only the spelling it was written with, so `Tyy` and `tyy` can both exist as
+    /// `exact` snippets. The key of an `exact` snippet starts with [`EXACT_KEY_PREFIX`], which
+    /// no fold key can start with (abbreviations hold no control characters), so the two kinds
+    /// never collide with each other. When the same text is typed and both an `exact` and a
+    /// case-ignoring snippet match it, the `exact` one wins (see the matcher).
+    #[must_use]
+    pub fn claim_key(&self, case_mode: CaseMode) -> String {
+        match case_mode {
+            CaseMode::Exact => {
+                let mut key = String::with_capacity(self.0.len() + 1);
+                key.push(EXACT_KEY_PREFIX);
+                key.push_str(&self.0);
+                key
+            }
+            CaseMode::Insensitive | CaseMode::Adaptive => self.fold_key(),
+        }
+    }
 }
+
+/// The first character of the [claim key](Abbreviation::claim_key) of an `exact` snippet: a
+/// control character, which an abbreviation can never contain.
+pub const EXACT_KEY_PREFIX: char = '\u{1}';
 
 /// Folds one character of an abbreviation or of typed text (see [`Abbreviation::fold_key`]).
 #[must_use]

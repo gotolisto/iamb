@@ -201,6 +201,11 @@ describe("the abbreviation", () => {
     expect(messageText(dup[0]!)).toBe(
       ";rty is already the abbreviation of “Thanks” in Shop replies. Each abbreviation can belong to one snippet.",
     );
+    // Written with other capitals: both ignore case, and the message says how to keep both.
+    const caps = abbreviationMessages(ctx("delimiter", ";RTY"), { conflict: "other", hides: [], hiddenBy: [] });
+    expect(messageText(caps[0]!)).toBe(
+      ";RTY is already the abbreviation of “Thanks” in Shop replies, in any capitals. Each abbreviation can belong to one snippet. To keep both, set Capital letters to “Exactly as written” on each.",
+    );
     const hides = abbreviationMessages(ctx("immediate", ";rl"), { conflict: null, hides: ["later"], hiddenBy: [] });
     expect(messageText(hides[0]!)).toBe(
       "This snippet expands immediately, so ;rl will fire before you can finish typing ;rlate. Use a different abbreviation, or let it wait for a space.",

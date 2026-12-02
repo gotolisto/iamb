@@ -3,8 +3,8 @@
 use std::fmt;
 
 use iamb_core::model::{
-    Abbreviation, Attachment, Folder, FolderDefaults, FolderShare, Membership, Profile, Sha256,
-    Snippet, SnippetAttachment, SnippetTag, SyncMeta, Tag,
+    Abbreviation, Attachment, CaseMode, Folder, FolderDefaults, FolderShare, Membership, Profile,
+    Sha256, Snippet, SnippetAttachment, SnippetTag, SyncMeta, Tag,
 };
 use rusqlite::types::{Type, Value};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -553,26 +553,29 @@ impl sealed::Row for Snippet {
                 id: self.folder_id,
             });
         }
-        // An update that leaves the abbreviation (and the profile) as stored keeps the stored
-        // key and skips the conflict check: migration 2 leaves the old key on one row of a pair
-        // that now folds alike, and that row must stay editable (label, enabled, ...).
+        // An update that leaves the abbreviation, the profile and whether the case matters as
+        // stored keeps the stored key and skips the conflict check: migration 2 leaves the old key
+        // on one row of a pair that now folds alike, and that row must stay editable (label,
+        // enabled, ...). Changing the case mode between `exact` and the others changes the key.
         let unchanged_key: Option<String> = conn
             .prepare_cached(
                 "SELECT abbreviation_key FROM snippet
-                 WHERE id = ?1 AND deleted_at IS NULL AND profile_id = ?2 AND abbreviation = ?3",
+                 WHERE id = ?1 AND deleted_at IS NULL AND profile_id = ?2 AND abbreviation = ?3
+                   AND (case_mode = 'exact') = ?4",
             )?
             .query_row(
                 params![
                     self.meta.id.as_bytes(),
                     profile_id.as_bytes(),
-                    self.abbreviation.as_str()
+                    self.abbreviation.as_str(),
+                    self.case_mode == CaseMode::Exact,
                 ],
                 |r| r.get(0),
             )
             .optional()?;
         let key = unchanged_key
             .clone()
-            .unwrap_or_else(|| self.abbreviation.fold_key());
+            .unwrap_or_else(|| self.abbreviation.claim_key(self.case_mode));
         // Rows from the server are applied as they are (C9, D3): only a local edit is refused a
         // duplicate abbreviation.
         if live && unchanged_key.is_none() && mode == WriteMode::Local {
