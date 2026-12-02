@@ -66,6 +66,7 @@ fn the_requests_match_their_golden_files() {
             library::check_abbreviation(
                 ";rl",
                 "immediate",
+                None,
                 Some("01010101-0101-0101-0101-010101010101"),
             )
             .expect("valid"),

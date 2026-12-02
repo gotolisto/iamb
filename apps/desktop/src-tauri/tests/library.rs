@@ -169,11 +169,26 @@ fn abbreviations_are_checked_before_saving() {
         .clone();
 
     // `brb` is taken by a snippet of the seed library (case does not matter).
-    let check = library::check(&bridge, "BRB", "delimiter", None).expect("check");
+    let check = library::check(&bridge, "BRB", "delimiter", None, None).expect("check");
     assert_eq!(check.conflict, Some(id(1).to_string()));
     // Editing that snippet itself is no conflict.
-    let own = library::check(&bridge, "brb", "delimiter", Some(&id(1).to_string())).expect("check");
+    let own =
+        library::check(&bridge, "brb", "delimiter", None, Some(&id(1).to_string())).expect("check");
     assert_eq!(own.conflict, None);
+    // An exact snippet holds only its own spelling, so `BRB` is free for one; a case mode that is
+    // none of the three is refused before it is sent.
+    let exact = library::check(&bridge, "BRB", "delimiter", Some("exact"), None).expect("check");
+    assert_eq!(exact.conflict, None);
+    assert_eq!(
+        code(library::check(
+            &bridge,
+            "BRB",
+            "delimiter",
+            Some("loud"),
+            None
+        )),
+        "invalid"
+    );
     // Saving it anyway is refused, and nothing is written.
     let e = library::save_snippet(&bridge, &draft(&folder, "brb", "x")).expect_err("conflict");
     assert_eq!(e.code, "conflict");
@@ -183,20 +198,21 @@ fn abbreviations_are_checked_before_saving() {
     let mut late = draft(&folder, ";rlate", "late");
     let late_id = library::save_snippet(&bridge, &late).expect("saved").id;
     late.id = Some(late_id.clone());
-    let hides = library::check(&bridge, ";r", "immediate", None).expect("check");
+    let hides = library::check(&bridge, ";r", "immediate", None, None).expect("check");
     assert_eq!(hides.hides, std::slice::from_ref(&late_id));
     assert_eq!(hides.conflict, None);
-    let delimited = library::check(&bridge, ";r", "delimiter", None).expect("check");
+    let delimited = library::check(&bridge, ";r", "delimiter", None, None).expect("check");
     assert!(delimited.hides.is_empty());
     // The other way round: `;rlate` is hidden by an immediate `;rl`.
     let mut rl = draft(&folder, ";rl", "rl");
     rl.trigger = "immediate".to_owned();
     rl.word_start = false;
     let rl_id = library::save_snippet(&bridge, &rl).expect("saved").id;
-    let hidden = library::check(&bridge, ";rlate", "delimiter", Some(&late_id)).expect("check");
+    let hidden =
+        library::check(&bridge, ";rlate", "delimiter", None, Some(&late_id)).expect("check");
     assert_eq!(hidden.hidden_by, [rl_id]);
     assert_eq!(
-        code(library::check(&bridge, ";rl", "sometimes", None)),
+        code(library::check(&bridge, ";rl", "sometimes", None, None)),
         "invalid"
     );
     assert_eq!(

@@ -235,11 +235,21 @@ export function createFake(options: FakeOptions = {}) {
     return { shadowed, excluded, unused };
   };
 
-  const check = (abbreviation: string, trigger: string, snippet?: string): AbbreviationCheck => {
+  // The place a snippet holds: its own spelling when exact, the folded one otherwise.
+  const claim = (abbreviation: string, caseMode: string) =>
+    caseMode === "exact" ? `\u0001${abbreviation}` : fold(abbreviation);
+
+  const check = (
+    abbreviation: string,
+    trigger: string,
+    caseMode: string,
+    snippet?: string,
+  ): AbbreviationCheck => {
     const others = [...live.values()].filter((s) => s.id !== snippet);
     const key = fold(abbreviation);
+    const claimed = claim(abbreviation, caseMode);
     return {
-      conflict: others.find((s) => fold(s.abbreviation) === key)?.id ?? null,
+      conflict: others.find((s) => claim(s.abbreviation, s.caseMode) === claimed)?.id ?? null,
       hides:
         trigger === "immediate"
           ? others.filter((s) => fold(s.abbreviation).startsWith(key) && fold(s.abbreviation) !== key).map((s) => s.id)
@@ -288,7 +298,7 @@ export function createFake(options: FakeOptions = {}) {
         fail("invalid", "bad abbreviation");
       }
       const id = draft.id ?? newId();
-      if (check(draft.abbreviation, draft.trigger, id).conflict) {
+      if (check(draft.abbreviation, draft.trigger, draft.caseMode, id).conflict) {
         fail("conflict", "abbreviation already used by another snippet");
       }
       const before = live.get(id) ?? gone.get(id);
@@ -378,10 +388,10 @@ export function createFake(options: FakeOptions = {}) {
       }
       emit({ tags: [id], snippets: touched });
     },
-    checkAbbreviation: async (abbreviation, trigger, snippet) => {
+    checkAbbreviation: async (abbreviation, trigger, caseMode, snippet) => {
       calls.push("checkAbbreviation");
       guardUp();
-      return check(abbreviation, trigger, snippet);
+      return check(abbreviation, trigger, caseMode, snippet);
     },
     health: async () => {
       calls.push("health");

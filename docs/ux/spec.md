@@ -252,6 +252,7 @@ Messages under the Abbreviation field:
 | Contains a space or a line break | "An abbreviation cannot contain spaces." | yes |
 | Longer than 64 characters | "An abbreviation can be at most 64 characters." | yes |
 | In use by a snippet of mine | "**;rty** is already the abbreviation of “Thanks for your order” in Replies. Each abbreviation can belong to one snippet." [Show that snippet] | yes |
+| In use in other capitals by a snippet of mine (both ignore case) | "**;rTY** is already the abbreviation of “Thanks for your order” in Replies, in any capitals. Each abbreviation can belong to one snippet. To keep both, set Capital letters to “Exactly as written” on each." [Show that snippet] | yes |
 | In use by a shared snippet | "**;rty** is also used by “Thanks” in the shared folder Shop replies. On this computer yours will expand and the shared one will not." | no |
 | Immediate, and a longer one starts with it | "This snippet expands immediately, so **;rl** will fire before you can finish typing **;rlate**. Use a different abbreviation, or let it wait for a space." | no |
 | Another immediate one is its beginning | "**;rl** expands immediately and will fire before **;rlate** can be typed. Change one of the two." | no |

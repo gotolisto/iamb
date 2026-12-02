@@ -114,8 +114,9 @@ export const mock = (config) => {
         case "library_get_snippet":
           return snippets.get(args.id);
         case "library_check_abbreviation": {
-          const typed = String(args.abbreviation ?? args.typed ?? "").toLowerCase();
-          const other = [...snippets.values()].find((s) => s.abbreviation.toLowerCase() === typed && s.id !== (args.snippet ?? null));
+          const claim = (text, mode) => (mode === "exact" ? `\u0001${text}` : String(text).toLowerCase());
+          const typed = claim(String(args.abbreviation ?? args.typed ?? ""), args.caseMode ?? "insensitive");
+          const other = [...snippets.values()].find((s) => claim(s.abbreviation, s.caseMode) === typed && s.id !== (args.snippet ?? null));
           return { conflict: other ? other.id : null, hides: [], hiddenBy: [] };
         }
         case "library_save_snippet": {

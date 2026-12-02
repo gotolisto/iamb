@@ -279,6 +279,7 @@ export function Editor(props: EditorProps) {
   // ---- The service's view of the abbreviation -----------------------------------------------
   const abbreviation = form?.abbreviation ?? "";
   const trigger = form?.trigger ?? "delimiter";
+  const caseMode = form?.caseMode ?? "insensitive";
   useEffect(() => {
     if (form === null) return;
     if (abbreviation === "" || /\s/u.test(abbreviation)) {
@@ -287,7 +288,7 @@ export function Editor(props: EditorProps) {
     }
     let live = true;
     const timer = setTimeout(() => {
-      api.checkAbbreviation(abbreviation, trigger, rowId.current ?? undefined).then(
+      api.checkAbbreviation(abbreviation, trigger, caseMode, rowId.current ?? undefined).then(
         (c) => {
           if (live) setCheck(c);
         },
@@ -301,7 +302,7 @@ export function Editor(props: EditorProps) {
       live = false;
       clearTimeout(timer);
     };
-  }, [abbreviation, trigger, form === null, api, data.change.n]);
+  }, [abbreviation, trigger, caseMode, form === null, api, data.change.n]);
 
   const folderName = useCallback(
     (fid: string) => data.folders.find((f) => f.id === fid)?.name ?? "this folder",
@@ -359,7 +360,7 @@ export function Editor(props: EditorProps) {
       if (failure.kind === "conflict") {
         // The abbreviation message explains it; ask again so it names the snippet.
         void api
-          .checkAbbreviation(f.abbreviation, f.trigger, rowId.current ?? undefined)
+          .checkAbbreviation(f.abbreviation, f.trigger, f.caseMode, rowId.current ?? undefined)
           .then(setCheck, () => {});
       } else if (failure.kind === "gone") {
         setNotice(goneNotice(failure, props.onGone));

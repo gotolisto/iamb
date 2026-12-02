@@ -383,13 +383,22 @@ fn skip_counts_existing_abbreviations_and_fail_rolls_back() -> TestResult {
     let csv = dir.path().join("lib.csv");
     transfer::export(&src, p1, &json, Format::Json)?;
     transfer::export(&src, p1, &csv, Format::Csv)?;
-    // The target already uses ten of the file's abbreviations, in upper case: matching ignores case.
-    let existing: Vec<String> = src
+    // The target already uses ten of the file's abbreviations, in upper case: matching ignores
+    // case, except for `exact` snippets, which hold only their own spelling (so those are kept
+    // as written).
+    let existing: Vec<(String, CaseMode)> = src
         .load_library()?
         .snippets
         .iter()
         .take(10)
-        .map(|s| s.abbreviation.as_str().to_uppercase())
+        .map(|s| {
+            let abbreviation = if s.case_mode == CaseMode::Exact {
+                s.abbreviation.as_str().to_owned()
+            } else {
+                s.abbreviation.as_str().to_uppercase()
+            };
+            (abbreviation, s.case_mode)
+        })
         .collect();
 
     for (path, format) in [(&json, Format::Json), (&csv, Format::Csv)] {
@@ -397,8 +406,8 @@ fn skip_counts_existing_abbreviations_and_fail_rolls_back() -> TestResult {
         dst.put_profile(&profile(p2, p2), T0)?;
         let mut next = ids_from(20_000);
         let pre = put_folder(&mut dst, &mut next, p2, None, "Pre", None)?;
-        for abbr in &existing {
-            let snippet = Snippet::new_defaults(
+        for (abbr, case_mode) in &existing {
+            let mut snippet = Snippet::new_defaults(
                 SyncMeta::new(next(), T0),
                 pre,
                 Abbreviation::new(abbr)?,
@@ -406,6 +415,7 @@ fn skip_counts_existing_abbreviations_and_fail_rolls_back() -> TestResult {
                 "existing",
                 None,
             );
+            snippet.case_mode = *case_mode;
             dst.put_snippet(&snippet, T0)?;
         }
         let before = dst.load_library()?;
@@ -756,11 +766,11 @@ fn json_import_creates_folders_and_tags_only_for_written_snippets() -> TestResul
     build_library(&mut src, p1)?;
     let json = dir.path().join("lib.json");
     transfer::export(&src, p1, &json, Format::Json)?;
-    let abbreviations: Vec<String> = src
+    let abbreviations: Vec<(String, CaseMode)> = src
         .load_library()?
         .snippets
         .iter()
-        .map(|s| s.abbreviation.as_str().to_owned())
+        .map(|s| (s.abbreviation.as_str().to_owned(), s.case_mode))
         .collect();
 
     // The target already uses every abbreviation of the file, in another folder.
@@ -768,8 +778,8 @@ fn json_import_creates_folders_and_tags_only_for_written_snippets() -> TestResul
     dst.put_profile(&profile(p2, p2), T0)?;
     let mut next = ids_from(20_000);
     let pre = put_folder(&mut dst, &mut next, p2, None, "Pre", None)?;
-    for abbr in &abbreviations {
-        let snippet = Snippet::new_defaults(
+    for (abbr, case_mode) in &abbreviations {
+        let mut snippet = Snippet::new_defaults(
             SyncMeta::new(next(), T0),
             pre,
             Abbreviation::new(abbr)?,
@@ -777,6 +787,7 @@ fn json_import_creates_folders_and_tags_only_for_written_snippets() -> TestResul
             "existing",
             None,
         );
+        snippet.case_mode = *case_mode;
         dst.put_snippet(&snippet, T0)?;
     }
     let before = dst.load_library()?;

@@ -392,11 +392,21 @@ export function abbreviationMessages(
     const other = ctx.rowOf(check.conflict);
     const name = other ? rowTitle(other) : "another snippet";
     const where = other ? ` in ${ctx.folderName(other.folderId)}` : "";
+    // The other snippet is written with other capitals only when both ignore case (an exact
+    // snippet never clashes with another spelling): say how to keep both.
+    const capitals =
+      other !== undefined && other.abbreviation !== abbr
+        ? " To keep both, set Capital letters to “Exactly as written” on each."
+        : "";
     out.push({
       tone: "error",
       parts: [
         b(abbr),
-        t(` is already the abbreviation of “${name}”${where}. Each abbreviation can belong to one snippet.`),
+        t(
+          ` is already the abbreviation of “${name}”${where}${
+            capitals === "" ? "" : ", in any capitals"
+          }. Each abbreviation can belong to one snippet.${capitals}`,
+        ),
       ],
       action: { label: "Show that snippet", kind: "show-snippet", snippet: check.conflict },
       blocks: true,

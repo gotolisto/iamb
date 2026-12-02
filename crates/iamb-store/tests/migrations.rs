@@ -43,7 +43,37 @@ const FIXTURES: &[Fixture] = &[
         sql: include_str!("fixtures/v0003.sql"),
         check: check_v3,
     },
+    Fixture {
+        version: 4,
+        sql: include_str!("fixtures/v0004.sql"),
+        check: check_v4,
+    },
 ];
+
+/// `X'01900000000070008000000000000dNN'` from the version 4 fixture.
+fn fid4(n: u8) -> Id {
+    let mut b = fid(n).as_bytes().to_owned();
+    b[14] = 0x0d;
+    Id::from_bytes(b)
+}
+
+fn check_v4(store: &Store) -> TestResult {
+    let upper = store.get_snippet(fid4(0x20))?.ok_or("Tyy")?;
+    let lower = store.get_snippet(fid4(0x21))?.ok_or("tyy")?;
+    assert_eq!(
+        (upper.abbreviation.as_str(), lower.abbreviation.as_str()),
+        ("Tyy", "tyy")
+    );
+    assert_eq!(
+        (upper.case_mode, lower.case_mode),
+        (CaseMode::Exact, CaseMode::Exact)
+    );
+    assert_eq!(
+        store.get_snippet(fid4(0x22))?.ok_or("Okk")?.case_mode,
+        CaseMode::Adaptive
+    );
+    Ok(())
+}
 
 fn fid3(n: u8) -> Id {
     let mut b = fid(n).as_bytes().to_owned();
@@ -134,6 +164,72 @@ fn version_2_rewrites_final_sigma_keys() -> TestResult {
     let clash = common::snippet(common::id_from(900), fid(0x10), "οδοσ");
     match store.put(&clash, Timestamp(10)) {
         Err(StoreError::AbbreviationConflict { existing, .. }) => assert_eq!(existing, fid(0x50)),
+        other => return Err(format!("expected a conflict, got {other:?}").into()),
+    }
+    Ok(())
+}
+
+#[test]
+fn version_4_gives_exact_snippets_their_own_key() -> TestResult {
+    let root = temp_dir();
+    let path = root.path().join(iamb_store::LIBRARY_FILE);
+    build_at(&path, 3)?;
+    {
+        // Rows as version 3 stored them: every snippet claims the folded abbreviation.
+        let conn = Connection::open(&path)?;
+        conn.execute_batch(
+            "INSERT INTO snippet (id, created_at, updated_at, updated_by, rev, deleted_at, folder_id,
+                                  profile_id, abbreviation, abbreviation_key, label, kind, body,
+                                  trigger_mode, case_mode, word_start, enabled)
+             VALUES
+             (X'01900000000070008000000000000a60', 1, 1, NULL, 0, NULL, X'01900000000070008000000000000a10',
+              X'01900000000070008000000000000a01', 'Tyy', 'tyy', '', 'plain', 'a', 'immediate',
+              'exact', 0, 1),
+             (X'01900000000070008000000000000a61', 1, 1, NULL, 0, NULL, X'01900000000070008000000000000a10',
+              X'01900000000070008000000000000a01', 'Okk', 'okk', '', 'plain', 'b', 'immediate',
+              'adaptive', 0, 1),
+             (X'01900000000070008000000000000a62', 1, 1, NULL, 0, 5, X'01900000000070008000000000000a10',
+              X'01900000000070008000000000000a01', 'Gone', 'gone', '', 'plain', 'c', 'immediate',
+              'exact', 0, 1);",
+        )?;
+    }
+    let mut store = Store::open(root.path())?;
+    drop(store);
+    let conn = Connection::open(&path)?;
+    assert_eq!(
+        stored_key(&conn, 0x60)?,
+        "\u{1}Tyy",
+        "exact claims its spelling"
+    );
+    assert_eq!(
+        stored_key(&conn, 0x61)?,
+        "okk",
+        "adaptive keeps the folded key"
+    );
+    assert_eq!(
+        stored_key(&conn, 0x62)?,
+        "\u{1}Gone",
+        "deleted rows are rewritten too"
+    );
+    drop(conn);
+
+    store = Store::open(root.path())?;
+    let exact = |n: u64, abbreviation: &str, case_mode| {
+        let mut s = common::snippet(common::id_from(n), fid(0x10), abbreviation);
+        s.case_mode = case_mode;
+        s
+    };
+    // Another spelling is free for an exact snippet...
+    store.put(&exact(901, "tyy", CaseMode::Exact), Timestamp(10))?;
+    // ...but not the same spelling, and not for a snippet that ignores case.
+    match store.put(&exact(902, "Tyy", CaseMode::Exact), Timestamp(11)) {
+        Err(StoreError::AbbreviationConflict { existing, .. }) => assert_eq!(existing, fid(0x60)),
+        other => return Err(format!("expected a conflict, got {other:?}").into()),
+    }
+    // A case-ignoring snippet claims the folded key, which no exact snippet holds.
+    store.put(&exact(903, "TYY", CaseMode::Adaptive), Timestamp(12))?;
+    match store.put(&exact(904, "okk", CaseMode::Adaptive), Timestamp(13)) {
+        Err(StoreError::AbbreviationConflict { existing, .. }) => assert_eq!(existing, fid(0x61)),
         other => return Err(format!("expected a conflict, got {other:?}").into()),
     }
     Ok(())

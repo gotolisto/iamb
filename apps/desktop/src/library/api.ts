@@ -180,10 +180,17 @@ export function createLibraryApi(invoke: Invoke) {
     deleteFolder: (id: string) => invoke<void>("library_delete_folder", { id }),
     saveTag: (draft: TagDraft) => invoke<Saved>("library_save_tag", { draft }),
     deleteTag: (id: string) => invoke<void>("library_delete_tag", { id }),
-    checkAbbreviation: (abbreviation: string, trigger: Trigger, snippet?: string) =>
+    /** What saving the abbreviation would run into. An `exact` snippet holds only its own spelling, the others every capitalisation. */
+    checkAbbreviation: (
+      abbreviation: string,
+      trigger: Trigger,
+      caseMode: CaseMode,
+      snippet?: string,
+    ) =>
       invoke<AbbreviationCheck>("library_check_abbreviation", {
         abbreviation,
         trigger,
+        caseMode,
         snippet: snippet ?? null,
       }),
     health: () => invoke<Health>("library_health"),

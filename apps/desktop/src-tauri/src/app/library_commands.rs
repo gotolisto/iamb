@@ -152,11 +152,18 @@ pub async fn library_check_abbreviation(
     window: WebviewWindow,
     abbreviation: String,
     trigger: String,
+    case_mode: Option<String>,
     snippet: Option<String>,
 ) -> Res<CheckView> {
     super::commands::caller(&window, &super::commands::LIBRARY_CALLERS)?;
     blocking(&ui, move |b| {
-        library::check(b, &abbreviation, &trigger, snippet.as_deref())
+        library::check(
+            b,
+            &abbreviation,
+            &trigger,
+            case_mode.as_deref(),
+            snippet.as_deref(),
+        )
     })
     .await
 }

@@ -64,8 +64,8 @@ describe("the commands", () => {
     await api.setEnabled("i", false);
     await api.deleteFolder("f");
     await api.deleteTag("t");
-    await api.checkAbbreviation(";r", "immediate");
-    await api.checkAbbreviation(";r", "delimiter", "i");
+    await api.checkAbbreviation(";r", "immediate", "insensitive");
+    await api.checkAbbreviation(";r", "delimiter", "exact", "i");
     await api.saveTag({ name: "n", color: "red" });
     await api.health();
     await api.resetUsage();
@@ -78,8 +78,14 @@ describe("the commands", () => {
       ["library_set_enabled", { id: "i", enabled: false }],
       ["library_delete_folder", { id: "f" }],
       ["library_delete_tag", { id: "t" }],
-      ["library_check_abbreviation", { abbreviation: ";r", trigger: "immediate", snippet: null }],
-      ["library_check_abbreviation", { abbreviation: ";r", trigger: "delimiter", snippet: "i" }],
+      [
+        "library_check_abbreviation",
+        { abbreviation: ";r", trigger: "immediate", caseMode: "insensitive", snippet: null },
+      ],
+      [
+        "library_check_abbreviation",
+        { abbreviation: ";r", trigger: "delimiter", caseMode: "exact", snippet: "i" },
+      ],
       ["library_save_tag", { draft: { name: "n", color: "red" } }],
       ["library_health", undefined],
       ["library_reset_usage", undefined],

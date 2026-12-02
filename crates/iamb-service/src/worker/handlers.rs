@@ -16,7 +16,7 @@ use std::time::Duration;
 use iamb_core::datetime::LocalDateTime;
 use iamb_core::engine::{Environment, ExclusionReason, FormSessionId, dry_run};
 use iamb_core::model::{
-    Abbreviation, Folder, Id, Snippet, SnippetKind, SnippetTag, SyncMeta, Tag, Trigger,
+    Abbreviation, CaseMode, Folder, Id, Snippet, SnippetKind, SnippetTag, SyncMeta, Tag, Trigger,
     fold_abbreviation,
 };
 use iamb_core::sensitive::Sensitive;
@@ -178,8 +178,15 @@ pub(crate) fn handle(shared: &Arc<Shared>, _role: Role, body: RequestBody) -> An
         RequestBody::CheckAbbreviation {
             abbreviation,
             trigger,
+            case_mode,
             snippet,
-        } => check_abbreviation(&view, &abbreviation, &trigger, snippet),
+        } => check_abbreviation(
+            &view,
+            &abbreviation,
+            &trigger,
+            case_mode.as_deref(),
+            snippet,
+        ),
         RequestBody::Search { text, limit } => Ok(ResponseBody::SearchResults {
             hits: search(
                 &view,
@@ -901,6 +908,7 @@ fn check_abbreviation(
     view: &View,
     abbreviation: &str,
     trigger: &str,
+    case_mode: Option<&str>,
     snippet: Option<Id>,
 ) -> Answer {
     let abbreviation =
@@ -915,10 +923,22 @@ fn check_abbreviation(
             ));
         }
     };
-    let key = abbreviation.fold_key();
+    let case_mode = match case_mode {
+        None | Some("insensitive") => CaseMode::Insensitive,
+        Some("adaptive") => CaseMode::Adaptive,
+        Some("exact") => CaseMode::Exact,
+        Some(_) => {
+            return Err(err(
+                ErrorCode::Invalid,
+                "the case mode must be exact, insensitive or adaptive",
+            ));
+        }
+    };
+    // An `exact` snippet holds its own spelling, the others the case-folded one.
+    let key = abbreviation.claim_key(case_mode);
     let conflict = view
         .snippets()
-        .find(|s| Some(s.meta.id) != snippet && s.abbreviation.fold_key() == key)
+        .find(|s| Some(s.meta.id) != snippet && s.abbreviation.claim_key(s.case_mode) == key)
         .map(|s| s.meta.id);
     let (hides, hidden_by) =
         view.snapshot

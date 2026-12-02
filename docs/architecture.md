@@ -290,7 +290,7 @@ pub trait Environment {
   resolve (a missing or looping `{snippet}`, a field conflict) stays matchable: typing it deletes
   nothing and records a `Diagnostic` with the error code, so a shorter abbreviation cannot fire in
   its place.
-- Abbreviations are unique in the reference set under case-folded comparison. The store enforces
+- Abbreviations are unique in the reference set under case-folded comparison, except that a snippet whose case mode is `exact` holds only its own spelling, so `Tyy` and `tyy` can both be exact snippets ([ADR-0032](decisions/0032-case-distinct-abbreviations.md)). The store enforces
   this inside a profile for local edits; rows that arrive by sync are applied as they are, so two
   devices that each created the same abbreviation offline both keep their snippet
   ([ADR-0028](decisions/0028-data-model-for-sync.md)). A deterministic precedence decides which
@@ -305,7 +305,7 @@ pub trait Environment {
 - Case folding, used by the store's uniqueness check and by the matcher alike, is per-character
   lower-casing with final sigma folded to σ (`Abbreviation::fold_key`). There is no wider Unicode
   case folding: `ß` does not match `ss`.
-- The matcher is a trie over reversed, case-folded abbreviations.
+- The matcher is a trie over reversed, case-folded abbreviations. A node holds the entries that fold alike: exact snippets that differ in case (ADR-0032), and at most one that ignores case, which fires for every spelling no exact one holds; for the spelling of an exact one, the exact one wins.
 - Trigger modes per snippet: `immediate` (fires on the last character) and `delimiter` (fires when
   a delimiter follows). The delimiter set is a setting; the default is space and
   ``. , ; : ! ? ) ] } " '``. Enter and Tab are not in it (ADR-0026): the application acts on them

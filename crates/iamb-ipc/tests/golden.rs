@@ -197,6 +197,7 @@ fn requests() -> Vec<RequestBody> {
         RequestBody::CheckAbbreviation {
             abbreviation: ";rl".to_owned(),
             trigger: "immediate".to_owned(),
+            case_mode: None,
             snippet: Some(id(1)),
         },
         RequestBody::Search {

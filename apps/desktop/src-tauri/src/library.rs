@@ -498,12 +498,17 @@ pub const fn delete_tag(id: Id) -> RequestBody {
 pub fn check_abbreviation(
     abbreviation: &str,
     trigger: &str,
+    case_mode: Option<&str>,
     snippet: Option<&str>,
 ) -> Res<RequestBody> {
     parse_trigger(trigger)?;
+    if let Some(case_mode) = case_mode {
+        parse_case(case_mode)?;
+    }
     Ok(RequestBody::CheckAbbreviation {
         abbreviation: abbreviation.to_owned(),
         trigger: trigger.to_owned(),
+        case_mode: case_mode.map(str::to_owned),
         snippet: snippet.map(parse_id).transpose()?,
     })
 }
@@ -970,10 +975,11 @@ pub fn check(
     bridge: &Bridge,
     abbreviation: &str,
     trigger: &str,
+    case_mode: Option<&str>,
     snippet: Option<&str>,
 ) -> Res<CheckView> {
     Ok(check_from(call(
         bridge,
-        check_abbreviation(abbreviation, trigger, snippet)?,
+        check_abbreviation(abbreviation, trigger, case_mode, snippet)?,
     )?)?)
 }

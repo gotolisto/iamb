@@ -3,7 +3,7 @@
 use std::io::{self, Read};
 use std::path::Path;
 
-use iamb_core::model::{Abbreviation, FolderDefaults, Id, Snippet, SyncMeta, Trigger};
+use iamb_core::model::{Abbreviation, CaseMode, FolderDefaults, Id, Snippet, SyncMeta, Trigger};
 use iamb_ipc::{RequestBody, ResponseBody};
 use iamb_store::{ListOptions, StoreError};
 
@@ -74,6 +74,15 @@ fn build(
     snippet
 }
 
+/// The case mode the new snippet will have: the flag, else the folder's default, else the global
+/// one. It decides which abbreviations the snippet competes for (`Abbreviation::claim_key`).
+fn case_mode_of(args: &AddArgs, defaults: &FolderDefaults) -> CaseMode {
+    args.case_mode
+        .map(Into::into)
+        .or(defaults.case_mode)
+        .unwrap_or(CaseMode::Insensitive)
+}
+
 /// Through the service.
 fn add_remote(mut r: Remote, args: AddArgs, body: String, path: &[String]) -> Result<(), CliError> {
     let folders = folder_map_of(r.profile, r.folders()?);
@@ -84,12 +93,10 @@ fn add_remote(mut r: Remote, args: AddArgs, body: String, path: &[String]) -> Re
     let abbreviation = defaults
         .prefixed_abbreviation(&args.abbreviation)
         .map_err(|e| CliError::new(format!("invalid abbreviation {:?}: {e}", args.abbreviation)))?;
-    let key = abbreviation.fold_key();
-    if let Some(existing) = r
-        .snippets()?
-        .into_iter()
-        .find(|sn| folders.contains_key(&sn.folder_id) && sn.abbreviation.fold_key() == key)
-    {
+    let key = abbreviation.claim_key(case_mode_of(&args, &defaults));
+    if let Some(existing) = r.snippets()?.into_iter().find(|sn| {
+        folders.contains_key(&sn.folder_id) && sn.abbreviation.claim_key(sn.case_mode) == key
+    }) {
         return Err(conflict(&existing));
     }
     let folder_id = ensure_path_remote(&mut r, folders, path)?;
@@ -125,12 +132,14 @@ fn add_local(mut s: Session, args: AddArgs, body: String, path: &[String]) -> Re
     let abbreviation = defaults
         .prefixed_abbreviation(&args.abbreviation)
         .map_err(|e| CliError::new(format!("invalid abbreviation {:?}: {e}", args.abbreviation)))?;
-    let key = abbreviation.fold_key();
+    let key = abbreviation.claim_key(case_mode_of(&args, &defaults));
     if let Some(existing) = s
         .store
         .list_snippets(ListOptions::LIVE)?
         .into_iter()
-        .find(|sn| folders.contains_key(&sn.folder_id) && sn.abbreviation.fold_key() == key)
+        .find(|sn| {
+            folders.contains_key(&sn.folder_id) && sn.abbreviation.claim_key(sn.case_mode) == key
+        })
     {
         return Err(conflict(&existing));
     }

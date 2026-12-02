@@ -216,6 +216,81 @@ fn exact_failure_lets_a_shorter_candidate_win() {
 }
 
 #[test]
+fn exact_entries_that_differ_in_case_coexist() {
+    let m = matcher([
+        entry(1, "Tyy", Immediate, Exact, false),
+        entry(2, "tyy", Immediate, Exact, false),
+    ]);
+    assert!(m.duplicates().is_empty());
+    assert_eq!(last(&m, "Tyy"), plain(1, 3, None));
+    assert_eq!(last(&m, "tyy"), plain(2, 3, None));
+    assert_eq!(last(&m, "TYY"), None);
+    // The same on a delimiter, with a word start.
+    let m = matcher([
+        entry(1, "Tyy", Delimiter, Exact, true),
+        entry(2, "tyy", Delimiter, Exact, true),
+    ]);
+    assert_eq!(last(&m, "Tyy "), plain(1, 3, Some(' ')));
+    assert_eq!(last(&m, "tyy "), plain(2, 3, Some(' ')));
+}
+
+#[test]
+fn the_same_exact_spelling_is_a_duplicate() {
+    let m = matcher([
+        entry(1, "Tyy", Immediate, Exact, false),
+        entry(2, "Tyy", Delimiter, Exact, true),
+    ]);
+    assert_eq!(
+        m.duplicates(),
+        &[Duplicate {
+            kept: id(1),
+            dropped: id(2)
+        }]
+    );
+}
+
+#[test]
+fn an_exact_entry_wins_over_a_case_ignoring_one_for_its_own_spelling() {
+    // Listed in both orders: the order of the input does not decide.
+    for entries in [
+        [
+            entry(1, "Tyy", Immediate, Exact, false),
+            entry(2, "tyy", Immediate, Adaptive, false),
+        ],
+        [
+            entry(2, "tyy", Immediate, Adaptive, false),
+            entry(1, "Tyy", Immediate, Exact, false),
+        ],
+    ] {
+        let m = matcher(entries);
+        assert!(m.duplicates().is_empty());
+        assert_eq!(last(&m, "Tyy"), plain(1, 3, None));
+        // Every other spelling is the case-ignoring snippet's.
+        assert_eq!(last(&m, "tyy").map(|h| h.snippet), Some(id(2)));
+        assert_eq!(last(&m, "TYY").map(|h| h.snippet), Some(id(2)));
+    }
+}
+
+#[test]
+fn an_exact_entry_that_fails_its_word_start_lets_the_case_ignoring_one_fire() {
+    let m = matcher([
+        entry(1, "Tyy", Immediate, Exact, true),
+        entry(2, "tyy", Immediate, Insensitive, false),
+    ]);
+    assert_eq!(last(&m, "Tyy"), plain(1, 3, None));
+    assert_eq!(last(&m, "xTyy").map(|h| h.snippet), Some(id(2)));
+}
+
+#[test]
+fn two_case_ignoring_entries_that_fold_alike_are_still_duplicates() {
+    let m = matcher([
+        entry(1, "Tyy", Immediate, Insensitive, false),
+        entry(2, "tyy", Immediate, Adaptive, false),
+    ]);
+    assert_eq!(m.duplicates().len(), 1);
+}
+
+#[test]
 fn insensitive_ignores_case_and_reports_as_written() {
     let m = matcher([entry(1, "Sig", Delimiter, Insensitive, true)]);
     for typed in ["sig ", "SIG ", "Sig ", "sIg "] {
@@ -564,12 +639,15 @@ fn duplicates_keep_the_first_entry() {
         del(1, "brb"),
         imm(2, "BRB"),
         del(3, "omw"),
+        // An exact entry claims its own spelling only, so this one is not a duplicate of "brb"...
         entry(4, "Brb", Delimiter, Exact, false),
+        // ...but a second exact entry with the same spelling is.
+        entry(8, "Brb", Immediate, Exact, false),
         del(5, "ας"),
         del(6, "ΑΣ"),
         del(7, "ασ"),
     ]);
-    assert_eq!(m.len(), 3);
+    assert_eq!(m.len(), 4);
     assert!(!m.is_empty());
     assert_eq!(
         m.duplicates(),
@@ -579,8 +657,8 @@ fn duplicates_keep_the_first_entry() {
                 dropped: id(2)
             },
             Duplicate {
-                kept: id(1),
-                dropped: id(4)
+                kept: id(4),
+                dropped: id(8)
             },
             Duplicate {
                 kept: id(5),

@@ -37,6 +37,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "sync",
         sql: include_str!("../migrations/0003_sync.sql"),
     },
+    Migration {
+        version: 4,
+        name: "exact_abbreviation_keys",
+        sql: include_str!("../migrations/0004_exact_abbreviation_keys.sql"),
+    },
 ];
 
 /// The schema version this build creates and understands.
