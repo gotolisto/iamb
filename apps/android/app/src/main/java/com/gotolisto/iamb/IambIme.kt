@@ -52,6 +52,10 @@ class IambIme : InputMethodService() {
     /** Why snippets are off, shown on the keyboard; null while they work. */
     private var engineProblem: String? = null
 
+    /** A short note for the tester (why an expansion was skipped), shown on the top line for a few seconds. */
+    private var note: String? = null
+    private val clearNote = Runnable { note = null; updateStatus() }
+
     private var layer = Layer.LETTERS
     private var shift = Shift.OFF
     private var lastShiftTap = 0L
@@ -184,6 +188,7 @@ class IambIme : InputMethodService() {
             // Leave the field alone rather than delete the wrong characters, and start a new word.
             Log.i(TAG, "expansion skipped: the field does not show the abbreviation before the caret")
             withEngine(Unit) { it.onBoundary(ImeBoundary.OTHER) }
+            showNote("Skipped: the text before the cursor didn't match")
             return
         }
         ic.beginBatchEdit()
@@ -238,7 +243,12 @@ class IambIme : InputMethodService() {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         } else {
             ic.deleteSurroundingTextInCodePoints(1, 0)
-            apply(ic, withEngine(emptyList()) { it.onBackspace() })
+            // Tell the engine when the caret is now at a word start (start of the field, after a space
+            // or punctuation): Backspace past what it remembers would otherwise hold the next abbreviation.
+            val before = ic.getTextBeforeCursor(2, 0)
+            val wordStart = before != null &&
+                (before.isEmpty() || !Character.isLetterOrDigit(Character.codePointBefore(before, before.length)))
+            apply(ic, withEngine(emptyList()) { it.onBackspace(wordStart) })
         }
         autoShift()
         refresh()
@@ -369,12 +379,21 @@ class IambIme : InputMethodService() {
         return root
     }
 
+    private fun showNote(text: String) {
+        note = text
+        handler.removeCallbacks(clearNote)
+        handler.postDelayed(clearNote, NOTE_MS)
+        updateStatus()
+    }
+
     private fun updateStatus() {
         val view = status ?: return
         val p = palette()
         val problem = engineProblem
+        val shownNote = note
         when {
             problem != null -> { view.text = "⚠  $problem"; view.setTextColor(p.warning) }
+            shownNote != null -> { view.text = "ⓘ  $shownNote"; view.setTextColor(p.text) }
             passwordField -> { view.text = "🔒  Password field: snippets are off here"; view.setTextColor(p.muted) }
             else -> {
                 view.text = "Snippets on  ·  " + Snippets.all.joinToString("  ") { it.abbreviation }
@@ -544,5 +563,6 @@ class IambIme : InputMethodService() {
         const val DOUBLE_TAP_MS = 350L
         const val REPEAT_DELAY_MS = 400L
         const val REPEAT_MS = 50L
+        const val NOTE_MS = 4000L
     }
 }

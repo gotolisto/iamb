@@ -316,12 +316,28 @@ impl ImeEngine {
     }
 
     /// The user pressed Backspace; the keyboard has already deleted the character.
-    pub fn on_backspace(&self) -> Vec<ImeAction> {
+    ///
+    /// `word_start` is what the keyboard reads in the field after deleting: true when nothing is
+    /// left before the caret or the character before it is a space or punctuation. The engine
+    /// alone cannot know that once Backspace goes past what it remembers (it then holds the next
+    /// abbreviation until a space is typed), so the keyboard tells it.
+    pub fn on_backspace(&self, word_start: bool) -> Vec<ImeAction> {
         let mut s = self.lock();
         s.seq += 1;
         let seq = s.seq;
         let st = &mut *s;
-        let actions = st.engine.handle(Event::Backspace { seq }, &st.clock);
+        let mut actions = st.engine.handle(Event::Backspace { seq }, &st.clock);
+        if word_start {
+            st.seq += 1;
+            let seq = st.seq;
+            actions.extend(st.engine.handle(
+                Event::Boundary {
+                    kind: BoundaryKind::Other,
+                    seq,
+                },
+                &st.clock,
+            ));
+        }
         st.hand_over(actions, None)
     }
 
@@ -418,7 +434,7 @@ mod tests {
         let e = engine(&[("brb", "be right back")]);
         e.start_input("notes".into(), false);
         type_text(&e, "brx");
-        e.on_backspace();
+        e.on_backspace(false);
         let out = type_text(&e, "b ");
         assert!(
             matches!(out[0], ImeAction::DeleteBack { count: 4, .. }),
@@ -543,5 +559,29 @@ mod tests {
             matches!(&out[0], ImeAction::DeleteBack { expected, count: 3, .. } if expected == "ty "),
             "{out:?}"
         );
+    }
+
+    #[test]
+    fn clearing_the_field_with_backspace_keeps_the_next_abbreviation_working() {
+        let e = engine(&[("omw", "on my way")]);
+        e.start_input("notes".into(), false);
+        // Old text the engine never saw, deleted back to the start of the field.
+        e.on_backspace(false);
+        e.on_backspace(false);
+        e.on_backspace(true);
+        let out = type_text(&e, "omw ");
+        assert!(
+            matches!(out.first(), Some(ImeAction::DeleteBack { count: 4, .. })),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    fn backspace_into_a_word_still_holds_the_abbreviation() {
+        let e = engine(&[("omw", "on my way")]);
+        e.start_input("notes".into(), false);
+        // "xy|" with the engine knowing nothing: a Backspace leaves "x", mid-word.
+        e.on_backspace(false);
+        assert!(type_text(&e, "omw ").is_empty());
     }
 }

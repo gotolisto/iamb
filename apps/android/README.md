@@ -15,7 +15,7 @@ shape (characters in, edits out), so `crates/iamb-ffi` wraps `iamb_core::engine:
 | --- | --- | --- |
 | a field gets the keyboard | `start_input(package, is_password)` | none; a password field is never matched |
 | a key is pressed | `on_char("b")` (the character is already in the field) | `DeleteBack(4, expected "brb ")`, `TypeText("be right back")`, `TypeText(" ")` |
-| Backspace | `on_backspace()` | none |
+| Backspace | `on_backspace(word_start)` (word_start: the field is empty before the caret or ends in a space or punctuation) | none |
 | Enter | `on_boundary(Enter)` | none (clears the buffer) |
 | text gets selected, or an expansion is skipped | `on_boundary(Other)` | none (clears the buffer) |
 
@@ -33,8 +33,8 @@ If the engine fails to load or a call fails, the keyboard keeps typing and its t
 
 ## What is verified
 
-- `cargo test -p iamb-ffi`: 14 unit tests and 1 doc test pass (expansion at the delimiter, several expansions in
-  one field, the expected text, nothing in a password field, nothing before `start_input`, backspace, `{cursor}`,
+- `cargo test -p iamb-ffi`: 16 unit tests and 1 doc test pass (expansion at the delimiter, several expansions in
+  one field, the expected text, Backspace back to a word start, nothing in a password field, nothing before `start_input`, backspace, `{cursor}`,
   `{date}`, replacing snippets).
 - The **Android** workflow builds the debug APK on a clean runner: the engine for `arm64-v8a`, `armeabi-v7a` and
   `x86_64` (cargo-ndk), the generated Kotlin, the keyboard and app screen compile, and `libiamb_ffi.so` and JNA's
