@@ -17,21 +17,34 @@ shape (characters in, edits out), so `crates/iamb-ffi` wraps `iamb_core::engine:
 | Backspace | `on_backspace()` | none |
 | Enter | `on_boundary(Enter)` | none (clears the buffer) |
 
-## What is verified (on Linux, without an Android SDK)
+## What is verified
 
 - `cargo test -p iamb-ffi`: 10 unit tests and 1 doc test pass (expansion at the delimiter, nothing in a
   password field, nothing before `start_input`, backspace, `{cursor}`, `{date}`, replacing snippets).
-- `cargo check -p iamb-ffi --target aarch64-linux-android` and `--target x86_64-linux-android` pass.
-- `uniffi-bindgen` generates the Kotlin (`uniffi.iamb_ffi`: `ImeEngine`, `ImeAction`, `ImeBoundary`,
-  `SnippetDef`).
+- The **Android** workflow builds the debug APK on a clean runner: the engine for `arm64-v8a` and `x86_64` (cargo-ndk), the
+  generated Kotlin, the keyboard and test screen compile, and `libiamb_ffi.so` and JNA's `libjnidispatch.so` are packaged.
 
 ## What is not verified
 
-The Kotlin files here (`IambIme.kt`, `MainActivity.kt`, the manifest) have never been compiled or run:
-the build machine had no Android SDK or NDK. Expect to fix small things the first time Android Studio
-builds them. The `.so` has never been linked (that needs the NDK).
+The APK has not been installed or run on a phone yet. Not yet checked: that the keyboard can be enabled and chosen,
+that the native library loads on a device, and that `brb ` expands in a real app.
 
-## Build and run it (Windows, PowerShell)
+## Get the app without Android Studio (CI build)
+
+The **Android** workflow (`.github/workflows/android.yml`) builds a debug APK on every pull request that
+touches `apps/android`, `crates/iamb-ffi` or `crates/iamb-core`, and on demand (Actions, Android, Run workflow).
+
+1. Open the run on GitHub, scroll to **Artifacts** and download **iamb-android-debug-apk** (GitHub asks you to
+   be signed in). It is a zip with one `.apk` inside.
+2. Copy the `.apk` to the phone (USB, Drive, email to yourself) and open it. Android asks to allow installing
+   from this source; allow it for that one app.
+3. Open Iamb and follow the four steps on its screen.
+
+The APK is signed with a debug key that each CI run makes fresh: fine for testing, not for the Play Store. Because
+the key differs between runs, Android refuses to install a newer build over an older one ("app not installed"):
+uninstall Iamb first.
+
+## Build and run it yourself (Windows, PowerShell)
 
 1. **Install:** Android Studio. In **Settings, Languages & Frameworks, Android SDK, SDK Tools** tick
    **NDK (Side by side)** and install.
@@ -40,35 +53,16 @@ builds them. The `.so` has never been linked (that needs the NDK).
    rustup target add aarch64-linux-android x86_64-linux-android
    cargo install cargo-ndk
    ```
-3. **Create the project:** in Android Studio, **New Project, Empty Views Activity** (or "No Activity"),
-   Kotlin, package `com.gotolisto.iamb`, minimum SDK 26, saved in a new folder. Android Studio picks the
-   current Gradle and Android plugin versions, which is why this repo does not carry them.
-4. **Copy in our files:** replace the new project's `app/src/main/AndroidManifest.xml`, and copy
-   `app/src/main/res/xml/method.xml` and the two Kotlin files in `app/src/main/java/com/gotolisto/iamb/`
-   from `apps/android/` into the same places. Delete the generated `MainActivity` if it clashes.
-5. **`app/build.gradle.kts`:** add
-   ```kotlin
-   android {
-       defaultConfig {
-           ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-       }
-   }
-   dependencies {
-       implementation("net.java.dev.jna:jna:5.17.0@aar")   // UniFFI's Kotlin uses JNA
-   }
-   ```
-6. **Build the engine:** run `apps\android\build-rust.ps1`, which writes the `.so` files into the project's
-   `jniLibs` and the generated Kotlin into `java/`. Point `--out-dir` and `-o` at your new project's
-   `app/src/main` if it is not under `apps/android`.
-7. **Run** the app on a phone (USB debugging) or an emulator, then follow the four steps on its screen:
+3. **Open the project:** in Android Studio, **Open** the `apps/android` folder (it is a complete Gradle project).
+4. **Build the engine:** run `apps\android\build-rust.ps1`, which writes the `.so` files into `jniLibs` and the
+   generated Kotlin into `java/uniffi`.
+5. **Run** the app on a phone (USB debugging) or an emulator, then follow the four steps on its screen:
    turn the keyboard on, choose it, type `brb ` in the normal field (it becomes "be right back"), and
    type `brb ` in the password field (nothing happens).
 
-## Decisions this needs before it goes on `main`
+## Decisions
 
-1. **`unsafe`.** The generated bindings contain `unsafe`, which the workspace forbids outside the two
-   platform crates. `iamb-ffi` therefore does not inherit the workspace lints. The architecture doc and
-   CI rule need an ADR to allow it.
+1. **`unsafe`**: decided. ADR-0034 (accepted) lets `iamb-ffi` allow documented `unsafe`.
 2. **Network.** The manifest has no `INTERNET` permission. Sync needs it, and Android applies permissions to
    the whole app, so the keyboard would then be able to reach the network. The owner chose one app; the
    privacy page must say what that means (ADR-0008's guarantee cannot be machine-checked per process).
