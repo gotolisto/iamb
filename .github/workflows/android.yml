@@ -37,7 +37,7 @@ jobs:
 
       - name: Android targets and cargo-ndk
         run: |
-          rustup target add aarch64-linux-android x86_64-linux-android
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           cargo install cargo-ndk --locked
 
       - name: Build the engine and the Kotlin bindings

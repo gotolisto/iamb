@@ -9,6 +9,15 @@
 //! typed character is already in the field when `on_char` is called, so `DeleteBack(n)` counts the
 //! abbreviation and the delimiter that are on screen.
 //!
+//! Two things the desktop injector does that the keyboard does not need, so this wrapper does them:
+//! - **The injection markers.** The engine holds every later match until it hears that an
+//!   expansion was typed. The keyboard applies the edits before it reads the next key, so the
+//!   wrapper reports the expansion as started and finished as soon as it hands the edits over.
+//! - **The check before deleting.** The keyboard does not see the user tap elsewhere in the field,
+//!   so what the engine remembers can be stale. [`ImeAction::DeleteBack`] carries the text the
+//!   engine expects right before the caret; the keyboard reads the field and skips the expansion
+//!   when the field does not show it, instead of deleting the wrong characters.
+//!
 //! ```
 //! use iamb_ffi::{ImeAction, ImeEngine, SnippetDef};
 //!
@@ -18,7 +27,7 @@
 //! for ch in ["b", "r", "b", " "] {
 //!     edits.extend(engine.on_char(ch.into()));
 //! }
-//! assert_eq!(edits[0], ImeAction::DeleteBack { count: 4 });
+//! assert_eq!(edits[0], ImeAction::DeleteBack { count: 4, expected: "brb ".into(), word_start: true });
 //! assert_eq!(edits[1], ImeAction::TypeText { text: "be right back".into() });
 //! # Ok::<(), iamb_ffi::FfiError>(())
 //! ```
@@ -45,10 +54,19 @@ pub struct SnippetDef {
 /// An edit the keyboard makes to the text field, in order.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum ImeAction {
-    /// Delete this many characters before the caret (`deleteSurroundingText(count, 0)`).
+    /// Delete this many characters (code points) before the caret
+    /// (`deleteSurroundingTextInCodePoints(count, 0)`). Apply the group only if the text right
+    /// before the caret is `expected` (compared ignoring case) and, when `word_start` is true, the
+    /// character before that is not a letter or digit (or there is none). Otherwise skip the whole
+    /// group and send [`ImeBoundary::Other`]: the caret moved without the engine knowing.
     DeleteBack {
         /// How many.
         count: u32,
+        /// The abbreviation (and delimiter) as typed, as the engine expects it before the caret.
+        /// Empty when it cannot tell; the keyboard then skips the group too.
+        expected: String,
+        /// The abbreviation only fires at the start of a word.
+        word_start: bool,
     },
     /// Insert text at the caret (`commitText(text, 1)`).
     TypeText {
@@ -102,10 +120,17 @@ impl Environment for Clock {
     }
 }
 
+/// What the wrapper keeps about one snippet, by its position in the list (its made-up id).
+struct Known {
+    abbreviation: String,
+    word_start: bool,
+}
+
 struct State {
     engine: Engine,
     clock: Clock,
     seq: u64,
+    known: Vec<Known>,
 }
 
 /// The engine, for one keyboard.
@@ -114,39 +139,98 @@ pub struct ImeEngine {
     state: Mutex<State>,
 }
 
-fn snapshot_of(snippets: &[SnippetDef]) -> Result<Snapshot, FfiError> {
+/// The made-up id of the snippet at `index`: its position plus one, in the last 8 bytes.
+fn id_of(index: usize) -> Id {
+    let mut bytes = [0u8; 16];
+    bytes[8..].copy_from_slice(&(index as u64 + 1).to_be_bytes());
+    Id::from_bytes(bytes)
+}
+
+fn snapshot_of(snippets: &[SnippetDef]) -> Result<(Snapshot, Vec<Known>), FfiError> {
     let mut built = Vec::with_capacity(snippets.len());
+    let mut known = Vec::with_capacity(snippets.len());
     for (i, def) in snippets.iter().enumerate() {
         let abbreviation = Abbreviation::new(def.abbreviation.as_str())
             .map_err(|_| FfiError::BadAbbreviation(def.abbreviation.clone()))?;
-        let mut bytes = [0u8; 16];
-        bytes[8..].copy_from_slice(&(i as u64 + 1).to_be_bytes());
-        built.push(Snippet::new_defaults(
-            SyncMeta::new(Id::from_bytes(bytes), Timestamp(0)),
+        let snippet = Snippet::new_defaults(
+            SyncMeta::new(id_of(i), Timestamp(0)),
             Id::from_bytes([0; 16]),
             abbreviation,
             "",
             def.body.as_str(),
             None,
-        ));
+        );
+        known.push(Known {
+            abbreviation: snippet.abbreviation.as_str().to_owned(),
+            word_start: snippet.word_start,
+        });
+        built.push(snippet);
     }
-    Ok(Snapshot::build(built, EngineSettings::default()))
+    Ok((Snapshot::build(built, EngineSettings::default()), known))
 }
 
-fn to_ime(actions: Vec<Action>) -> Vec<ImeAction> {
-    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-    actions
-        .into_iter()
-        .filter_map(|a| match a {
-            Action::DeleteBack(n) => Some(ImeAction::DeleteBack { count: count(n) }),
-            Action::TypeText { text, .. } => Some(ImeAction::TypeText { text }),
-            // Rich snippets paste through the clipboard on desktop; the keyboard types the plain text.
-            Action::Paste { plain, .. } => Some(ImeAction::TypeText { text: plain }),
-            Action::MoveCaretBack(n) => Some(ImeAction::MoveCaretBack { count: count(n) }),
-            // Fill-in forms, waits, key presses and bookkeeping come in later steps.
+impl State {
+    /// Turns the engine's actions into the keyboard's edits, and closes each expansion (the
+    /// keyboard applies the edits before it reads the next key). `typed` is the character that
+    /// triggered them, if a character did.
+    fn hand_over(&mut self, actions: Vec<Action>, typed: Option<char>) -> Vec<ImeAction> {
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let snippet = actions.iter().find_map(|a| match a {
+            Action::Expanded { snippet, .. } => Some(*snippet),
             _ => None,
-        })
-        .collect()
+        });
+        let known = snippet.and_then(|id| {
+            self.known
+                .iter()
+                .enumerate()
+                .find(|(i, _)| id_of(*i) == id)
+                .map(|(_, k)| k)
+        });
+        let mut out = Vec::new();
+        let mut done = Vec::new();
+        for action in actions {
+            match action {
+                Action::DeleteBack(n) => {
+                    let expected = known
+                        .map_or_else(String::new, |k| expected_text(&k.abbreviation, typed, n));
+                    out.push(ImeAction::DeleteBack {
+                        count: count(n),
+                        expected,
+                        word_start: known.is_some_and(|k| k.word_start),
+                    });
+                }
+                Action::TypeText { text, .. } => out.push(ImeAction::TypeText { text }),
+                // Rich snippets paste through the clipboard on desktop; the keyboard types the plain text.
+                Action::Paste { plain, .. } => out.push(ImeAction::TypeText { text: plain }),
+                Action::MoveCaretBack(n) => out.push(ImeAction::MoveCaretBack { count: count(n) }),
+                Action::Expanded { expansion, .. } => done.push(expansion),
+                // Fill-in forms, waits, key presses and diagnostics come in later steps.
+                _ => {}
+            }
+        }
+        for expansion in done {
+            self.seq += 1;
+            let seq = self.seq;
+            self.engine
+                .handle(Event::InjectionStarted { expansion, seq }, &self.clock);
+            self.seq += 1;
+            let seq = self.seq;
+            self.engine
+                .handle(Event::InjectionFinished { expansion, seq }, &self.clock);
+        }
+        out
+    }
+}
+
+/// What the engine's `DeleteBack(n)` deletes: the abbreviation as typed, plus the delimiter when
+/// one triggered it. Empty when `n` fits neither (the keyboard then skips the expansion).
+fn expected_text(abbreviation: &str, typed: Option<char>, n: usize) -> String {
+    let len = abbreviation.chars().count();
+    match typed {
+        Some(c) if n == len + 1 => format!("{abbreviation}{c}"),
+        _ if n == len => abbreviation.to_owned(),
+        _ => String::new(),
+    }
 }
 
 // The generated bindings hand every argument over by value; that is the contract, not a choice.
@@ -164,11 +248,13 @@ impl ImeEngine {
     #[uniffi::constructor]
     pub fn new(snippets: Vec<SnippetDef>) -> Result<Arc<Self>, FfiError> {
         let epoch = LocalDateTime::new(1970, 1, 1, 0, 0, 0).expect("valid date");
+        let (snapshot, known) = snapshot_of(&snippets)?;
         Ok(Arc::new(Self {
             state: Mutex::new(State {
-                engine: Engine::new(snapshot_of(&snippets)?),
+                engine: Engine::new(snapshot),
                 clock: Clock { now: epoch },
                 seq: 0,
+                known,
             }),
         }))
     }
@@ -178,10 +264,11 @@ impl ImeEngine {
     /// # Errors
     /// An abbreviation the model does not allow.
     pub fn set_snippets(&self, snippets: Vec<SnippetDef>) -> Result<(), FfiError> {
-        let snapshot = snapshot_of(&snippets)?;
+        let (snapshot, known) = snapshot_of(&snippets)?;
         let mut s = self.lock();
         let State { engine, clock, .. } = &mut *s;
         engine.handle(Event::SnapshotChanged(snapshot), clock);
+        s.known = known;
         Ok(())
     }
 
@@ -223,17 +310,35 @@ impl ImeEngine {
         let mut s = self.lock();
         s.seq += 1;
         let seq = s.seq;
-        let State { engine, clock, .. } = &mut *s;
-        to_ime(engine.handle(Event::char(c, seq), clock))
+        let st = &mut *s;
+        let actions = st.engine.handle(Event::char(c, seq), &st.clock);
+        st.hand_over(actions, Some(c))
     }
 
     /// The user pressed Backspace; the keyboard has already deleted the character.
-    pub fn on_backspace(&self) -> Vec<ImeAction> {
+    ///
+    /// `word_start` is what the keyboard reads in the field after deleting: true when nothing is
+    /// left before the caret or the character before it is a space or punctuation. The engine
+    /// alone cannot know that once Backspace goes past what it remembers (it then holds the next
+    /// abbreviation until a space is typed), so the keyboard tells it.
+    pub fn on_backspace(&self, word_start: bool) -> Vec<ImeAction> {
         let mut s = self.lock();
         s.seq += 1;
         let seq = s.seq;
-        let State { engine, clock, .. } = &mut *s;
-        to_ime(engine.handle(Event::Backspace { seq }, clock))
+        let st = &mut *s;
+        let mut actions = st.engine.handle(Event::Backspace { seq }, &st.clock);
+        if word_start {
+            st.seq += 1;
+            let seq = st.seq;
+            actions.extend(st.engine.handle(
+                Event::Boundary {
+                    kind: BoundaryKind::Other,
+                    seq,
+                },
+                &st.clock,
+            ));
+        }
+        st.hand_over(actions, None)
     }
 
     /// A key that produced no text.
@@ -245,8 +350,9 @@ impl ImeEngine {
             ImeBoundary::Enter => BoundaryKind::Enter,
             ImeBoundary::Other => BoundaryKind::Other,
         };
-        let State { engine, clock, .. } = &mut *s;
-        to_ime(engine.handle(Event::Boundary { kind, seq }, clock))
+        let st = &mut *s;
+        let actions = st.engine.handle(Event::Boundary { kind, seq }, &st.clock);
+        st.hand_over(actions, None)
     }
 }
 
@@ -286,7 +392,11 @@ mod tests {
         assert_eq!(
             type_text(&e, "brb "),
             vec![
-                ImeAction::DeleteBack { count: 4 },
+                ImeAction::DeleteBack {
+                    count: 4,
+                    expected: "brb ".into(),
+                    word_start: true
+                },
                 ImeAction::TypeText {
                     text: "be right back".into()
                 },
@@ -324,9 +434,12 @@ mod tests {
         let e = engine(&[("brb", "be right back")]);
         e.start_input("notes".into(), false);
         type_text(&e, "brx");
-        e.on_backspace();
+        e.on_backspace(false);
         let out = type_text(&e, "b ");
-        assert_eq!(out[0], ImeAction::DeleteBack { count: 4 });
+        assert!(
+            matches!(out[0], ImeAction::DeleteBack { count: 4, .. }),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -398,5 +511,77 @@ mod tests {
         .expect("set");
         assert!(type_text(&e, "brb ").is_empty());
         assert!(!type_text(&e, "omw ").is_empty());
+    }
+
+    #[test]
+    fn every_expansion_in_a_field_fires_not_only_the_first() {
+        let e = engine(&[("brb", "be right back"), ("omw", "on my way")]);
+        e.start_input("notes".into(), false);
+        for word in ["brb ", "omw ", "brb ", "brb."] {
+            let out = type_text(&e, word);
+            assert!(
+                matches!(out.first(), Some(ImeAction::DeleteBack { count: 4, .. })),
+                "{word:?} did not expand: {out:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_expected_text_is_what_the_user_typed() {
+        let e = engine(&[("brb", "be right back")]);
+        e.start_input("notes".into(), false);
+        let out = type_text(&e, "BRB,");
+        assert!(
+            matches!(&out[0], ImeAction::DeleteBack { expected, .. } if expected.eq_ignore_ascii_case("brb,")),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    fn expected_text_cases() {
+        assert_eq!(expected_text("brb", Some(' '), 4), "brb ");
+        assert_eq!(expected_text("brb", Some('b'), 3), "brb");
+        assert_eq!(expected_text("brb", None, 3), "brb");
+        assert_eq!(expected_text("brb", Some(' '), 7), "");
+    }
+
+    #[test]
+    fn set_snippets_updates_the_expected_text() {
+        let e = engine(&[("brb", "be right back")]);
+        e.start_input("notes".into(), false);
+        e.set_snippets(vec![SnippetDef {
+            abbreviation: "ty".into(),
+            body: "thank you".into(),
+        }])
+        .expect("set");
+        let out = type_text(&e, "ty ");
+        assert!(
+            matches!(&out[0], ImeAction::DeleteBack { expected, count: 3, .. } if expected == "ty "),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    fn clearing_the_field_with_backspace_keeps_the_next_abbreviation_working() {
+        let e = engine(&[("omw", "on my way")]);
+        e.start_input("notes".into(), false);
+        // Old text the engine never saw, deleted back to the start of the field.
+        e.on_backspace(false);
+        e.on_backspace(false);
+        e.on_backspace(true);
+        let out = type_text(&e, "omw ");
+        assert!(
+            matches!(out.first(), Some(ImeAction::DeleteBack { count: 4, .. })),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    fn backspace_into_a_word_still_holds_the_abbreviation() {
+        let e = engine(&[("omw", "on my way")]);
+        e.start_input("notes".into(), false);
+        // "xy|" with the engine knowing nothing: a Backspace leaves "x", mid-word.
+        e.on_backspace(false);
+        assert!(type_text(&e, "omw ").is_empty());
     }
 }

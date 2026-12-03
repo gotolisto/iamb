@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A key with a spark: a short abbreviation becomes the full text. Kept inside the adaptive icon's 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,36 L70,36 A6,6 0 0 1 76,42 L76,66 A6,6 0 0 1 70,72 L38,72 A6,6 0 0 1 32,66 L32,42 A6,6 0 0 1 38,36 Z" />
+    <path
+        android:fillColor="#0F766E"
+        android:pathData="M57,40 L45,56 L53,56 L50,68 L63,50 L55,50 Z" />
+</vector>

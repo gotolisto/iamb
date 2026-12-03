@@ -9,7 +9,7 @@ root="$(cd "$here/../.." && pwd)"
 cd "$root"
 
 # 1. The engine as a .so per phone architecture, into the app's jniLibs.
-cargo ndk -t arm64-v8a -t x86_64 -o "$here/app/src/main/jniLibs" build -p iamb-ffi --release
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o "$here/app/src/main/jniLibs" build -p iamb-ffi --release
 
 # 2. The Kotlin that talks to it, generated from a build of the same code on this computer.
 cargo build -p iamb-ffi
