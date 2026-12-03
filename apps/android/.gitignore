@@ -1,0 +1,10 @@
+# Written by build-rust.sh / build-rust.ps1 (and by CI), never committed.
+app/src/main/jniLibs/
+app/src/main/java/uniffi/
+
+# Gradle and Android Studio.
+.gradle/
+build/
+local.properties
+.idea/
+*.iml

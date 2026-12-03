@@ -31,7 +31,22 @@ The Kotlin files here (`IambIme.kt`, `MainActivity.kt`, the manifest) have never
 the build machine had no Android SDK or NDK. Expect to fix small things the first time Android Studio
 builds them. The `.so` has never been linked (that needs the NDK).
 
-## Build and run it (Windows, PowerShell)
+## Get the app without Android Studio (CI build)
+
+The **Android** workflow (`.github/workflows/android.yml`) builds a debug APK on every pull request that
+touches `apps/android`, `crates/iamb-ffi` or `crates/iamb-core`, and on demand (Actions, Android, Run workflow).
+
+1. Open the run on GitHub, scroll to **Artifacts** and download **iamb-android-debug-apk** (GitHub asks you to
+   be signed in). It is a zip with one `.apk` inside.
+2. Copy the `.apk` to the phone (USB, Drive, email to yourself) and open it. Android asks to allow installing
+   from this source; allow it for that one app.
+3. Open Iamb and follow the four steps on its screen.
+
+The APK is signed with a debug key that each CI run makes fresh: fine for testing, not for the Play Store. Because
+the key differs between runs, Android refuses to install a newer build over an older one ("app not installed"):
+uninstall Iamb first.
+
+## Build and run it yourself (Windows, PowerShell)
 
 1. **Install:** Android Studio. In **Settings, Languages & Frameworks, Android SDK, SDK Tools** tick
    **NDK (Side by side)** and install.
@@ -40,27 +55,10 @@ builds them. The `.so` has never been linked (that needs the NDK).
    rustup target add aarch64-linux-android x86_64-linux-android
    cargo install cargo-ndk
    ```
-3. **Create the project:** in Android Studio, **New Project, Empty Views Activity** (or "No Activity"),
-   Kotlin, package `com.gotolisto.iamb`, minimum SDK 26, saved in a new folder. Android Studio picks the
-   current Gradle and Android plugin versions, which is why this repo does not carry them.
-4. **Copy in our files:** replace the new project's `app/src/main/AndroidManifest.xml`, and copy
-   `app/src/main/res/xml/method.xml` and the two Kotlin files in `app/src/main/java/com/gotolisto/iamb/`
-   from `apps/android/` into the same places. Delete the generated `MainActivity` if it clashes.
-5. **`app/build.gradle.kts`:** add
-   ```kotlin
-   android {
-       defaultConfig {
-           ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-       }
-   }
-   dependencies {
-       implementation("net.java.dev.jna:jna:5.17.0@aar")   // UniFFI's Kotlin uses JNA
-   }
-   ```
-6. **Build the engine:** run `apps\android\build-rust.ps1`, which writes the `.so` files into the project's
-   `jniLibs` and the generated Kotlin into `java/`. Point `--out-dir` and `-o` at your new project's
-   `app/src/main` if it is not under `apps/android`.
-7. **Run** the app on a phone (USB debugging) or an emulator, then follow the four steps on its screen:
+3. **Open the project:** in Android Studio, **Open** the `apps/android` folder (it is a complete Gradle project).
+4. **Build the engine:** run `apps\android\build-rust.ps1`, which writes the `.so` files into `jniLibs` and the
+   generated Kotlin into `java/uniffi`.
+5. **Run** the app on a phone (USB debugging) or an emulator, then follow the four steps on its screen:
    turn the keyboard on, choose it, type `brb ` in the normal field (it becomes "be right back"), and
    type `brb ` in the password field (nothing happens).
 
