@@ -17,19 +17,17 @@ shape (characters in, edits out), so `crates/iamb-ffi` wraps `iamb_core::engine:
 | Backspace | `on_backspace()` | none |
 | Enter | `on_boundary(Enter)` | none (clears the buffer) |
 
-## What is verified (on Linux, without an Android SDK)
+## What is verified
 
 - `cargo test -p iamb-ffi`: 10 unit tests and 1 doc test pass (expansion at the delimiter, nothing in a
   password field, nothing before `start_input`, backspace, `{cursor}`, `{date}`, replacing snippets).
-- `cargo check -p iamb-ffi --target aarch64-linux-android` and `--target x86_64-linux-android` pass.
-- `uniffi-bindgen` generates the Kotlin (`uniffi.iamb_ffi`: `ImeEngine`, `ImeAction`, `ImeBoundary`,
-  `SnippetDef`).
+- The **Android** workflow builds the debug APK on a clean runner: the engine for `arm64-v8a` and `x86_64` (cargo-ndk), the
+  generated Kotlin, the keyboard and test screen compile, and `libiamb_ffi.so` and JNA's `libjnidispatch.so` are packaged.
 
 ## What is not verified
 
-The Kotlin files here (`IambIme.kt`, `MainActivity.kt`, the manifest) have never been compiled or run:
-the build machine had no Android SDK or NDK. Expect to fix small things the first time Android Studio
-builds them. The `.so` has never been linked (that needs the NDK).
+The APK has not been installed or run on a phone yet. Not yet checked: that the keyboard can be enabled and chosen,
+that the native library loads on a device, and that `brb ` expands in a real app.
 
 ## Get the app without Android Studio (CI build)
 
@@ -62,11 +60,9 @@ uninstall Iamb first.
    turn the keyboard on, choose it, type `brb ` in the normal field (it becomes "be right back"), and
    type `brb ` in the password field (nothing happens).
 
-## Decisions this needs before it goes on `main`
+## Decisions
 
-1. **`unsafe`.** The generated bindings contain `unsafe`, which the workspace forbids outside the two
-   platform crates. `iamb-ffi` therefore does not inherit the workspace lints. The architecture doc and
-   CI rule need an ADR to allow it.
+1. **`unsafe`**: decided. ADR-0034 (accepted) lets `iamb-ffi` allow documented `unsafe`.
 2. **Network.** The manifest has no `INTERNET` permission. Sync needs it, and Android applies permissions to
    the whole app, so the keyboard would then be able to reach the network. The owner chose one app; the
    privacy page must say what that means (ADR-0008's guarantee cannot be machine-checked per process).
