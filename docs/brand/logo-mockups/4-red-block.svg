@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="640" height="420">
+<rect width="640" height="420" fill="#F2F3F2"/>
+<path d="M70,120 L48,142 L48,312 L218,312 L240,290 L70,290 Z" fill="#111111"/>
+<rect x="70" y="120" width="170" height="170" fill="#DD2A22"/>
+<clipPath id="t"><rect x="70" y="120" width="170" height="170"/></clipPath>
+<g clip-path="url(#t)"><path d="M235.6,212.8 A20.3,20.3 0 0 1 226.4,244.2 A21.8,21.8 0 0 1 200.8,268.4 A23.5,23.5 0 0 1 164.7,279.9 A23.9,23.9 0 0 1 126.4,276.0 A22.7,22.7 0 0 1 94.7,257.6 A21.0,21.0 0 0 1 76.7,229.0 A20.1,20.1 0 0 1 76.7,196.6 A21.0,21.0 0 0 1 94.7,168.0 A22.7,22.7 0 0 1 126.4,149.6 A23.9,23.9 0 0 1 164.7,145.7 A23.5,23.5 0 0 1 200.8,157.2 A21.8,21.8 0 0 1 226.4,181.4 A20.3,20.3 0 0 1 235.6,212.8 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0.0" stroke-linejoin="round"/>
+<ellipse cx="90.0" cy="223.2" rx="31.2" ry="13.0" transform="rotate(22 90.0 223.2)" fill="#DD2A22"/>
+<ellipse cx="220.0" cy="223.2" rx="31.2" ry="13.0" transform="rotate(-22 220.0 223.2)" fill="#DD2A22"/>
+<path d="M116.0,192.0 C113.4,163.4 196.6,163.4 194.0,192.0 C194.0,244.0 183.6,288.2 155.0,290.8 C126.4,288.2 116.0,244.0 116.0,192.0 Z" fill="#DD2A22"/>
+<path d="M188.8,179.0 A10.9,10.9 0 0 1 176.1,191.2 A17.8,17.8 0 0 1 147.5,194.2 A15.2,15.2 0 0 1 124.5,185.8 A8.4,8.4 0 0 1 124.5,172.2 A15.2,15.2 0 0 1 147.5,163.8 A17.8,17.8 0 0 1 176.1,166.8 A10.9,10.9 0 0 1 188.8,179.0 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0.0" stroke-linejoin="round"/>
+<circle cx="171.9" cy="223.2" r="11.1" fill="#FFFFFF"/>
+<circle cx="174.5" cy="224.5" r="5.5" fill="#111111"/>
+<path d="M110.8,236.2 L194.0,186.8" stroke="#111111" stroke-width="5.9" stroke-linecap="round"/>
+<path d="M122.5,211.5 C131.6,205.0 149.8,206.3 153.7,215.4 C156.3,228.4 147.2,241.4 138.1,241.4 C126.4,241.4 117.3,223.2 122.5,211.5 Z" fill="#111111"/>
+<path d="M145.9,264.8 Q155.0,271.3 164.1,264.8" stroke="#FFFFFF" stroke-width="3.9" fill="none" stroke-linecap="round"/></g>
+<text x="276" y="250" font-family="Inter" font-weight="300" font-size="150" letter-spacing="-2" fill="#111111">iamb</text>
+<text x="282" y="296" font-family="Inter" font-weight="400" font-size="32" letter-spacing="1" fill="#111111">expand and scale</text>
+</svg>

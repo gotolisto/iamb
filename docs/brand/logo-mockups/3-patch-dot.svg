@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="640" height="420">
+<rect width="640" height="420" fill="#FFFFFF"/>
+<text x="320" y="318" text-anchor="middle" font-family="Inter Display" font-weight="800" font-size="230" letter-spacing="-8"><tspan fill="#FF5E57">ı</tspan><tspan fill="#FFB000">a</tspan><tspan fill="#14B8A6">m</tspan><tspan fill="#8FA2FF">b</tspan></text>
+<path d="M141.6,139.9 A11.2,11.2 0 0 1 136.5,157.3 A12.1,12.1 0 0 1 122.4,170.7 A13.0,13.0 0 0 1 102.4,177.1 A13.2,13.2 0 0 1 81.2,174.9 A12.6,12.6 0 0 1 63.6,164.7 A11.6,11.6 0 0 1 53.7,148.9 A11.1,11.1 0 0 1 53.7,131.0 A11.6,11.6 0 0 1 63.6,115.1 A12.6,12.6 0 0 1 81.2,104.9 A13.2,13.2 0 0 1 102.4,102.8 A13.0,13.0 0 0 1 122.4,109.1 A12.1,12.1 0 0 1 136.5,122.5 A11.2,11.2 0 0 1 141.6,139.9 Z" fill="#FFFFFF" stroke="#FF5E57" stroke-width="6.5" stroke-linejoin="round"/>
+<ellipse cx="61.0" cy="145.7" rx="17.3" ry="7.2" transform="rotate(22 61.0 145.7)" fill="#3A3A46"/>
+<ellipse cx="133.0" cy="145.7" rx="17.3" ry="7.2" transform="rotate(-22 133.0 145.7)" fill="#3A3A46"/>
+<path d="M75.4,128.4 C74.0,112.6 120.0,112.6 118.6,128.4 C118.6,157.2 112.8,181.7 97.0,183.1 C81.2,181.7 75.4,157.2 75.4,128.4 Z" fill="#3A3A46"/>
+<circle cx="106.4" cy="145.7" r="6.1" fill="#FFFFFF"/>
+<circle cx="107.8" cy="146.4" r="3.0" fill="#3A3A46"/>
+<path d="M72.5,152.9 L118.6,125.5" stroke="#3A3A46" stroke-width="3.2" stroke-linecap="round"/>
+<path d="M79.0,139.2 C84.0,135.6 94.1,136.3 96.3,141.4 C97.7,148.6 92.7,155.8 87.6,155.8 C81.2,155.8 76.1,145.7 79.0,139.2 Z" fill="#3A3A46"/>
+<path d="M92.0,168.7 Q97.0,172.3 102.0,168.7" stroke="#FFFFFF" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+</svg>
