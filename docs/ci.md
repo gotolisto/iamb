@@ -13,6 +13,13 @@ Tauri dependencies would slow every leg.
 
 ## Jobs
 
+Linux is not tested as a platform (owner, 2026-12-04): `test` and `desktop` run on Windows and
+macOS only, and the installers build no Linux package. Linux runners still host `lint`,
+`coverage`, `server` and `ci-ok`, which check the Windows and macOS code, the engine and the sync
+server. Dropped with the Linux legs: the paste-fidelity and keyboard-only accessibility runs
+(headless Chrome), the sync agent's model tests on every PR (the nightly workflow still runs
+them) and the open-time gates, which only gated under Xvfb; the open times are now printed only.
+
 - `lint` (Linux): formatting, clippy with `-D warnings`, clippy of the two OS crates for their
   own targets (`iamb-platform-windows` for `x86_64-pc-windows-msvc`, `iamb-platform-macos` for
   `aarch64-apple-darwin`; see "Checking Windows and macOS code on Linux" below), the banned-term
@@ -20,7 +27,7 @@ Tauri dependencies would slow every leg.
   conflict scenarios of `docs/sync-design.md` §12 checked against their source
   (`python3 spec/sync/render_scenarios.py --check`; the scenarios' structure and outcomes are
   checked by `crates/iamb-testkit/tests/sync_scenarios.rs` in `test`).
-- `test` (Linux, Windows, macOS, not fail-fast): `cargo build` and `cargo test` for the whole
+- `test` (Windows, macOS, not fail-fast): `cargo build` and `cargo test` for the whole
   workspace with `--locked`. Between the two, each leg builds the service on its own in
   release (`cargo build -p iamb-service --release`, check 4 of ADR-0008: no feature that
   another workspace member, such as `iamb-testkit` with `probe`, turns on in a shared
@@ -31,8 +38,7 @@ Tauri dependencies would slow every leg.
   `ws2_32.dll` alone is not an error on Windows: the standard library may link it without the
   service calling it. The Windows and macOS legs then run clippy with `-D warnings` for
   the whole workspace, so code that exists only on one OS is linted, with its tests, on that
-  OS; the step runs even when a test failed. The Linux leg skips it because `lint` already
-  does it.
+  OS; the step runs even when a test failed.
   The `probe` feature (the probe window of the latency measurement, off by default) has steps
   of its own: `lint` runs clippy on `iamb-testkit` with it, on the two OS crates for their
   targets with it, and on `iamb-testkit --no-default-features --features probe --lib --bins`
@@ -45,20 +51,17 @@ Tauri dependencies would slow every leg.
   has the grants (the lab, a runner set up with them), `IAMB_REQUIRE_KEY_STAMP=1` makes those
   skips failures too (the close-out review's C5). The hosted runner has no grants and does not
   set it.
-- `desktop` (Linux, Windows, macOS, not fail-fast): the UI host. The front end in
+- `desktop` (Windows, macOS, not fail-fast): the UI host. The front end in
   `apps/desktop` (`pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm test` with vitest,
-  `pnpm build`), on Linux the keyboard-only accessibility run (`node scripts/keyboard-run.mjs`, `docs/accessibility-run.md`), then `cargo build`, `cargo clippy -- -D warnings` and `cargo test` for
+  `pnpm build`), then `cargo build`, `cargo clippy -- -D warnings` and `cargo test` for
   `-p iamb-desktop --all-targets --features tauri/custom-protocol` (the feature embeds the built
-  front end, as a release build does; using it for every step builds the crate once). The Linux
-  leg first installs `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`,
-  `libxdo-dev` and `xvfb`. Last, the cold-open measurement of the library window
-  (`iamb-desktop --measure-open 10`, `docs/test-strategy.md` §8.1): on Linux under Xvfb it fails
-  the job when an open takes more than 800 ms (twice the lab target of 400 ms, the CI rule of test strategy §2.2; one open on a shared runner was seen at 413 ms while the others took 41-66 ms); on Windows and macOS it only prints the numbers
-  (the step may fail without failing the job). Then the fill-in form measurement (`iamb-desktop --measure-form 10`,
-  `docs/test-strategy.md` §8.5), from the request reaching the UI host to the panel's first
-  paint: gated at 300 ms on Linux under Xvfb (twice the 150 ms target), report only elsewhere. The tests include the crash-isolation tests,
-  which run a worker on the mock platform in the test process (and, on Linux, kill a UI host
-  child process).
+  front end, as a release build does; using it for every step builds the crate once). Last, the
+  open-time measurements, printed for the record and never failing the job (a runner's desktop
+  is not the lab's machine): the library window's cold open (`iamb-desktop --measure-open 10`,
+  `docs/test-strategy.md` §8.1), the fill-in form (`--measure-form 10`, §8.5) and the search
+  palette (`--measure-palette 10`, §8.7), each from the request reaching the UI host to the first
+  paint. The tests include the crash-isolation tests, which run a worker on the mock platform in
+  the test process.
 - `coverage` (Linux): `cargo llvm-cov` on `iamb-core`; fails below 85% line coverage.
 - `server` (Linux): the sync server's schema, policies and functions (`server/README.md`). It
   installs Postgres from the distribution and runs `server/tests/run.sh`, which starts a
@@ -120,7 +123,7 @@ The `desktop` job's steps:
     (cd apps/desktop && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build)
     cargo clippy -p iamb-desktop --all-targets --locked --features tauri/custom-protocol -- -D warnings
     cargo test -p iamb-desktop --locked --features tauri/custom-protocol
-    xvfb-run -a target/debug/iamb-desktop --data-dir "$(mktemp -d)" --measure-open 10 --budget-ms 800
+    target/debug/iamb-desktop --data-dir "$(mktemp -d)" --measure-open 10
 
 `cargo xtask` is an alias (see `.cargo/config.toml`) for the `xtask` workspace crate.
 

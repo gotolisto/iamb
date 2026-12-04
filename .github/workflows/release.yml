@@ -1,7 +1,7 @@
 # Release (docs/release.md): on a tag `v*`, or by hand from the Actions tab.
 #
 # 1. version: the tag must be `v` + [workspace.package] version in Cargo.toml.
-# 2. installers: build the macOS disk image, the Windows installer and the Linux package, signed
+# 2. installers: build the macOS disk image and the Windows installer, signed
 #    where the owner has added the signing secrets (unsigned otherwise, said in the job summary),
 #    then the install smoke test on fresh runners (installers.yml).
 # 3. publish (tags only): a draft GitHub release with the installers and SHA256SUMS. The owner

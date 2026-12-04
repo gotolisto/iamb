@@ -4,7 +4,8 @@ Status: task 5.1 · Decision record: [ADR-0030](decisions/0030-installers.md) (p
 [ADR-0021](decisions/0021-packaging-and-permissions.md) · Workflows: `.github/workflows/release.yml`,
 `.github/workflows/installers.yml` · Files: `apps/desktop/release/`
 
-The pipeline builds three installers. Signing switches on by itself once the owner has added the
+The pipeline builds two installers (the Linux `.deb` is off since 2026-12-04: Linux is not a
+tested platform; its steps stay in `installers.yml` for when it comes back). Signing switches on by itself once the owner has added the
 secrets below. Until then every build is unsigned, and each build's job summary and the draft
 release notes say so.
 
@@ -12,7 +13,6 @@ release notes say so.
 | --- | --- | --- | --- |
 | macOS 13 or later | `Iamb_<version>_universal.dmg`: one `Iamb.app` for Apple silicon and Intel | `macos-latest`, both architectures joined with `lipo` | Developer ID, hardened runtime, notarized; tickets stapled to the app and to the disk image |
 | Windows 10/11 x64 | `Iamb_<version>_x64-setup.exe`: NSIS, per user, no administrator rights | `windows-latest` | Authenticode on the installer, `iamb-desktop.exe`, `iamb-service.exe` and the uninstaller, timestamped |
-| Linux x64 (development) | `Iamb_<version>_amd64.deb` (package `iamb`) | `ubuntu-latest` | none |
 
 ## Cutting a release
 
@@ -25,7 +25,7 @@ release notes say so.
 3. `Release` runs:
    - `version`: `cargo xtask release-version --tag v1.2.3` fails if the tag is not `v` followed
      by the Cargo version;
-   - `installers / build (macos|windows|linux)`: builds and, where the secrets exist, signs
+   - `installers / build (macos|windows)`: builds and, where the secrets exist, signs
      each installer, and writes the signing state into the job summary;
    - `installers / install smoke test (…)`: installs each installer on a fresh runner (below);
    - `publish`: only for a tag, and only after every smoke test has passed. It creates a
@@ -149,7 +149,7 @@ This is the "install on clean machines" test of task 5.1, as far as CI can take 
 runs on a fresh hosted runner that did not build the installer. Only the smoke scripts
 (`apps/desktop/release/smoke/`) are checked out there.
 
-| Step | macOS (`macos.sh`) | Windows (`windows.ps1`) | Linux (`linux.sh`) |
+| Step | macOS (`macos.sh`) | Windows (`windows.ps1`) | Linux (`linux.sh`, not run while the `.deb` is off) |
 | --- | --- | --- | --- |
 | Clean before | `/Applications/Iamb.app` absent | `%LOCALAPPDATA%\Iamb` absent | package `iamb` not installed |
 | Install | attach the image, copy `Iamb.app` to `/Applications`, detach | `setup.exe /S` | `apt-get install ./…deb` (dpkg, plus declared dependencies) |
@@ -208,4 +208,4 @@ registry value is all that stays behind.
   in `crates/iamb-service/src/supervisor.rs`). On Windows, turning on "start at login" writes the
   Run value but does not start the service until the next login (or the next install).
 - No updater artifacts. Update signing and channels are task 5.2 (ADR-0023).
-- No AppImage and no signed Linux packages.
+- No Linux package (the `.deb` is off), no AppImage.

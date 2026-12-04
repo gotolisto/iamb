@@ -72,23 +72,25 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      # Linux is not tested as a platform (owner, 2026-12-04): its legs here and in `desktop`
+      # were dropped. `lint`, `coverage` and `server` still run on Linux runners: they check
+      # the Windows and macOS code, the engine and the sync server, not a Linux build.
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      # The UI host (`iamb-desktop`) has a job of its own, `desktop`: it needs the system web
-      # view's development files on Linux and a front-end build, and its Tauri dependencies
-      # would slow every leg here.
+      # The UI host (`iamb-desktop`) has a job of its own, `desktop`: it needs a front-end
+      # build, and its Tauri dependencies would slow every leg here.
       - name: Build
         run: cargo build --workspace --exclude iamb-desktop --all-targets --locked
       # ADR-0008, check 4: the service as it ships, built on its own. In the workspace build
       # above, features that other members turn on in shared dependencies (test-only crates
       # such as iamb-testkit with `probe`) are unified into the service's dependencies; here
       # they are not, and clippy's network lint (check 3, `crates/*/clippy.toml`) runs on
-      # exactly that code. On Linux the binary must import no name-resolution function.
+      # exactly that code.
       - name: Build the service alone (release)
         shell: bash
         run: |
@@ -105,7 +107,6 @@ jobs:
           rustup component add llvm-tools
           bin="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin"
           case "$RUNNER_OS" in
-            Linux)   "$bin/llvm-nm" -D -u target/release/iamb-service > imports.txt ;;
             macOS)   { "$bin/llvm-nm" -u target/release/iamb-service; "$bin/llvm-objdump" --macho --dylibs-used target/release/iamb-service; } > imports.txt ;;
             Windows) "$bin/llvm-objdump" -p target/release/iamb-service.exe > imports.txt ;;
           esac
@@ -118,11 +119,6 @@ jobs:
       - name: Test
         if: runner.os != 'Windows'
         run: cargo test --workspace --exclude iamb-desktop --locked
-      # Task 4.4: the sync agent's tests with the model of the server (120 simulation runs; the
-      # nightly workflow runs 1,000).
-      - name: Test (sync agent with the model of the server)
-        if: runner.os == 'Linux'
-        run: cargo test -p iamb-sync --features model --locked
       # Hosted Windows runners have an interactive desktop, so keyboard tests that need one
       # must run there: IAMB_REQUIRE_DESKTOP turns their "skipped, no desktop" into a failure.
       - name: Test (Windows, desktop required)
@@ -142,14 +138,14 @@ jobs:
             macOS) cargo test -p iamb-platform-macos --features probe --locked --test probe ;;
           esac
       # Lints the code that only exists on this OS (iamb-platform-windows, iamb-platform-macos
-      # and any `cfg` branch elsewhere), tests included. Linux is linted by the `lint` job.
-      # Runs even when a test failed, so one failing test does not hide lint errors.
+      # and any `cfg` branch elsewhere), tests included. The `lint` job lints the code common
+      # to every OS. Runs even when a test failed, so one failing test does not hide lint errors.
       - name: Clippy (this OS)
-        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        if: ${{ !cancelled() }}
         run: cargo clippy --workspace --exclude iamb-desktop --all-targets --locked -- -D warnings
 
   # The UI host (apps/desktop, docs/test-strategy.md §8): the front end and the Rust crate on
-  # every OS, and the cold-open measurement. The other jobs leave the crate out.
+  # Windows and macOS, and the open-time measurements. The other jobs leave the crate out.
   desktop:
     name: desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -157,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest, macos-latest]
     defaults:
       run:
         shell: bash
@@ -165,14 +161,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
-      # Tauri 2 on Linux: the WebKitGTK web view, the tray (application indicator), SVG icons,
-      # the menu's key emulation; Xvfb for the cold-open measurement.
-      - name: Install the web view and tray libraries (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb
       - uses: Swatinem/rust-cache@v2
         with:
           key: desktop
@@ -191,26 +179,6 @@ jobs:
           pnpm typecheck
           pnpm test
           pnpm build
-      # Paste fidelity (task 3.8, docs/paste-fidelity.md): every fixture's clipboard content, as
-      # `crates/iamb-service/tests/paste_fidelity.rs` keeps it current, pasted into a rich-text
-      # editor and a plain text field of the runner's Google Chrome, headless.
-      - name: Paste fidelity (headless browser round trip)
-        if: runner.os == 'Linux'
-        working-directory: docs/paste-fidelity
-        run: |
-          npm install --no-save --no-package-lock playwright@1.63.0
-          node browser-paste.mjs
-      # Accessibility, keyboard only (task 3.11, docs/accessibility-run.md): the built front end in
-      # the runner's Chrome over a mocked command layer, walked with the keyboard in the light and
-      # dark themes, with reduced motion and with forced colours; the focus ring is checked at
-      # every step and axe-core (contrast included) must find nothing critical or serious.
-      - name: Keyboard-only run (headless browser)
-        if: runner.os == 'Linux'
-        working-directory: apps/desktop
-        run: |
-          mkdir -p "$RUNNER_TEMP/pw"
-          (cd "$RUNNER_TEMP/pw" && npm install --no-save --no-package-lock playwright@1.63.0)
-          PLAYWRIGHT_MODULE="$RUNNER_TEMP/pw/node_modules/playwright" node scripts/keyboard-run.mjs
       # `tauri/custom-protocol` embeds the built front end as a release does. The tests do not
       # need it; one feature set for every step builds the crate once.
       - name: Build
@@ -219,58 +187,34 @@ jobs:
         run: cargo clippy -p iamb-desktop --all-targets --locked --features tauri/custom-protocol -- -D warnings
       - name: Test
         run: cargo test -p iamb-desktop --locked --features tauri/custom-protocol
-      # The cold-open KPI (docs/test-strategy.md §8.1): Linux under Xvfb is held to the KPI's
-      # 400 ms; Windows and macOS print their numbers for the record (a runner's desktop is not
-      # the lab's machine) and do not fail the job.
+      # The open-time KPIs (docs/test-strategy.md §8.1, §8.5, §8.7): the library window's cold
+      # open, the fill-in form and the search palette, from the request reaching the UI host to
+      # the first paint. Printed for the record only: a runner's desktop is not the lab's
+      # machine, and the Linux leg that gated them under Xvfb was dropped (2026-12-04).
       - name: Cold open of the library window
         if: ${{ !cancelled() }}
-        continue-on-error: ${{ runner.os != 'Linux' }}
+        continue-on-error: true
         timeout-minutes: 3
         run: |
           exe=target/debug/iamb-desktop
           if [ "$RUNNER_OS" = Windows ]; then exe="$exe.exe"; fi
-          data="$RUNNER_TEMP/iamb-cold-open"
-          if [ "$RUNNER_OS" = Linux ]; then
-            # One untimed launch first: on a fresh runner Mesa's software renderer compiles its
-            # shaders during the first paint of the first window that paints (1-2 s, cached in
-            # ~/.cache/mesa_shader_cache), a cost of the virtual display only (§8.1).
-            xvfb-run -a "$exe" --data-dir "$RUNNER_TEMP/iamb-warm-up" --measure-open 1 > /dev/null || true
-            xvfb-run -a "$exe" --data-dir "$data" --measure-open 10 --budget-ms 800
-          else
-            "$exe" --data-dir "$data" --measure-open 10
-          fi
-      # The fill-in form KPI (docs/test-strategy.md §8.5): from `FormRequested` reaching the UI
-      # host to the panel's first paint. Linux under Xvfb is gated at 300 ms, twice the 150 ms
-      # target (§2.2); Windows and macOS report only.
+          "$exe" --data-dir "$RUNNER_TEMP/iamb-cold-open" --measure-open 10
       - name: Fill-in form visible
         if: ${{ !cancelled() }}
-        continue-on-error: ${{ runner.os != 'Linux' }}
+        continue-on-error: true
         timeout-minutes: 3
         run: |
           exe=target/debug/iamb-desktop
           if [ "$RUNNER_OS" = Windows ]; then exe="$exe.exe"; fi
-          data="$RUNNER_TEMP/iamb-form-open"
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a "$exe" --data-dir "$data" --measure-form 10 --budget-ms 300
-          else
-            "$exe" --data-dir "$data" --measure-form 10
-          fi
-      # The search palette KPI (docs/test-strategy.md §8.7): from `PaletteRequested` reaching the UI
-      # host to the panel's first paint. Linux under Xvfb is gated at 200 ms, twice the 100 ms
-      # target (§2.2); Windows and macOS report only.
+          "$exe" --data-dir "$RUNNER_TEMP/iamb-form-open" --measure-form 10
       - name: Search palette visible
         if: ${{ !cancelled() }}
-        continue-on-error: ${{ runner.os != 'Linux' }}
+        continue-on-error: true
         timeout-minutes: 3
         run: |
           exe=target/debug/iamb-desktop
           if [ "$RUNNER_OS" = Windows ]; then exe="$exe.exe"; fi
-          data="$RUNNER_TEMP/iamb-palette-open"
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a "$exe" --data-dir "$data" --measure-palette 10 --budget-ms 200
-          else
-            "$exe" --data-dir "$data" --measure-palette 10
-          fi
+          "$exe" --data-dir "$RUNNER_TEMP/iamb-palette-open" --measure-palette 10
 
   coverage:
     name: coverage
