@@ -113,7 +113,7 @@ A screenshot of each cell goes with the run (`docs/compatibility-run.md` keeps t
 | A formatted snippet pastes through the worker; the clipboard comes back; a missing image and an app set to `keys` give plain text | `crates/iamb-service/tests/rich.rs` (mock platform) | every OS |
 | `HTML Format` header offsets are byte offsets that slice out exactly the fragment, for a fixture-shaped fragment | `crates/iamb-platform-windows/src/clipboard/html.rs` | every OS (pure code) |
 | The macOS pasteboard item: plain text, `public.html` with the character set, the markers | `crates/iamb-platform-macos/src/clipboard/layout.rs` | every OS (pure code) |
-| **Round trip through a browser's paste**: each fixture's clipboard content written to headless Google Chrome's clipboard as HTML and plain text, pasted with the shortcut into a rich-text editor (`contenteditable`, as web mail and Google Docs use) and into a plain text field; formatting, links, lists, the decoded image and the exact plain text are checked | `docs/paste-fidelity/browser-paste.mjs` | `desktop` job, Linux |
+| **Round trip through a browser's paste**: each fixture's clipboard content written to headless Google Chrome's clipboard as HTML and plain text, pasted with the shortcut into a rich-text editor (`contenteditable`, as web mail and Google Docs use) and into a plain text field; formatting, links, lists, the decoded image and the exact plain text are checked | `docs/paste-fidelity/browser-paste.mjs` | by hand (the `desktop` job's Linux leg ran it until 2026-12-04) |
 
 The browser round trip passed all nine fixtures here (2026-11-20, Google Chrome headless, Linux).
 It shows that the HTML is what a browser-based editor takes as intended; it does not show what

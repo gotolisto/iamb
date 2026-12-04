@@ -123,16 +123,23 @@ fn a_submit_whose_window_never_gets_the_focus_ends_the_form_and_keeps_its_answer
     reopens_with_ada(&mut ui);
 }
 
+/// The lease of the form in `a_form_the_ui_host_stops_renewing_expires`. Renewals come every
+/// 150 ms for longer than the lease, which shows they keep the form open; the lease leaves
+/// room for a slow test machine (a Windows CI runner that stalls a thread for a few hundred
+/// milliseconds) between two of them.
+const LEASE: Duration = Duration::from_secs(1);
+
 #[test]
 fn a_form_the_ui_host_stops_renewing_expires() {
     let h = Harness::start_with(LIBRARY, |c| {
-        c.form_lease = Duration::from_millis(400);
+        c.form_lease = LEASE;
     });
     let mut ui = h.client(Role::Ui);
     let session = open_form(&h, &mut ui, h.editor);
     // Renewed (each `FormAck` again): the form stays open, and a second abbreviation does
     // nothing (flow 4).
-    for _ in 0..6 {
+    let renewing = Instant::now();
+    while renewing.elapsed() < LEASE + LEASE / 2 {
         std::thread::sleep(Duration::from_millis(150));
         ui.call(RequestBody::FormAck { session }).expect("renew");
     }
@@ -140,7 +147,7 @@ fn a_form_the_ui_host_stops_renewing_expires() {
     h.settle();
     assert_eq!(h.text(h.editor), "hi brb ", "the form is still open");
     // Not renewed: the session expires and typing expands again.
-    std::thread::sleep(Duration::from_millis(600));
+    std::thread::sleep(LEASE + LEASE / 5);
     h.settle();
     wait_expands(&h, h.editor);
     assert!(diagnostic_codes(&mut ui).contains(&"form_expired".to_owned()));

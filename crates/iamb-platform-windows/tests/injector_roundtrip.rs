@@ -34,6 +34,9 @@ use support::{
 /// The application name the tests inject for: not in the built-in table.
 const APP: &str = "iamb-injector-test.exe";
 
+/// How many times [`Desk::run`] runs an expansion whose keys another window took.
+const ATTEMPTS: u32 = 3;
+
 /// A focused test window, the sealing hook and a platform; `None` (with the reason said)
 /// when the session cannot run the test.
 struct Desk {
@@ -87,20 +90,38 @@ impl Desk {
 
     /// Starts from `before` (caret at the end), injects, and returns the control's text once
     /// it is `expected` (or after a timeout). `None` when the window lost the focus.
+    ///
+    /// Another program can come to the front while the keys go out (on a shared CI desktop it
+    /// sometimes does): the system then delivers the rest of them to that program, and the
+    /// text comes up short through no fault of the injector. When the text is wrong and the
+    /// window lost the focus meanwhile, the expansion runs again, up to [`ATTEMPTS`] times. A
+    /// window that kept the focus gets no second chance: its text is what the test checks.
     fn run(
         &self,
         before: &str,
-        steps: Vec<InjectionStep>,
+        steps: &[InjectionStep],
         typed: &[char],
         expected: &str,
     ) -> Option<(InjectionOutcome, String)> {
-        self.window.set_text(before);
-        if !self.window.focus() {
-            skip("the test window lost the keyboard focus");
-            return None;
+        for attempt in 1..=ATTEMPTS {
+            self.window.set_text(before);
+            if !self.window.focus() {
+                skip("the test window lost the keyboard focus");
+                return None;
+            }
+            let losses = support::focus_losses();
+            let outcome = self.inject_raw(steps.to_vec(), typed);
+            let got = self.window.wait_for(expected);
+            if got == expected || support::focus_losses() == losses {
+                return Some((outcome, got));
+            }
+            eprintln!(
+                "NOTE: another window took the keyboard focus while the keys went out \
+                 (attempt {attempt} of {ATTEMPTS}); running the expansion again"
+            );
         }
-        let outcome = self.inject_raw(steps, typed);
-        Some((outcome, self.window.wait_for(expected)))
+        skip("another window kept taking the keyboard focus while the keys went out");
+        None
     }
 }
 
@@ -114,7 +135,7 @@ fn plain_text_replaces_the_abbreviation() {
     let Some(desk) = Desk::open() else { return };
     let Some((outcome, got)) = desk.run(
         "see you brb",
-        vec![InjectionStep::DeleteBack(3), text("be right back")],
+        &[InjectionStep::DeleteBack(3), text("be right back")],
         &[],
         "see you be right back",
     ) else {
@@ -130,7 +151,7 @@ fn multi_line_text_presses_enter() {
     let Some(desk) = Desk::open() else { return };
     let Some((outcome, got)) = desk.run(
         ";addr",
-        vec![
+        &[
             InjectionStep::DeleteBack(5),
             text("1 Main Street\nSpringfield\r\n\nEnd"),
         ],
@@ -152,7 +173,7 @@ fn shift_enter_from_the_strategy_table_still_breaks_the_line() {
             r#"{{"apps": {{"{APP}": {{"line_break": "shift+enter"}}}}}}"#
         ))
         .expect("valid overrides");
-    let Some((outcome, got)) = desk.run("x", vec![text("a\nb")], &[], "xa\r\nb") else {
+    let Some((outcome, got)) = desk.run("x", &[text("a\nb")], &[], "xa\r\nb") else {
         return;
     };
     assert_eq!(outcome, InjectionOutcome::Finished { retyped: 0 });
@@ -166,7 +187,7 @@ fn accents_emoji_flags_and_cjk_arrive_intact() {
     let sample = "café naïve Ærøskøbing e\u{301} 👍 👍🏽 👨‍👩‍👧‍👦 🏳️‍🌈 🇫🇷🇯🇵 漢字かな 한국어 𝄞 𠜎";
     let Some((outcome, got)) = desk.run(
         "emo",
-        vec![InjectionStep::DeleteBack(3), text(sample)],
+        &[InjectionStep::DeleteBack(3), text(sample)],
         &[],
         sample,
     ) else {
@@ -187,7 +208,7 @@ fn keys_typed_after_the_trigger_are_deleted_and_typed_again() {
     // "brb" was the trigger; "xé" reached the control before the injector started.
     let Some((outcome, got)) = desk.run(
         "ok brbxé",
-        vec![InjectionStep::DeleteBack(3), text("be right back")],
+        &[InjectionStep::DeleteBack(3), text("be right back")],
         &['x', 'é'],
         "ok be right backxé",
     ) else {
@@ -205,7 +226,7 @@ fn caret_moves_and_key_presses() {
     // where it is.
     let Some((outcome, got)) = desk.run(
         ";b",
-        vec![
+        &[
             InjectionStep::DeleteBack(2),
             text("<b></b>"),
             InjectionStep::MoveCaretBack(4),
@@ -261,7 +282,7 @@ fn long_text_is_pasted_and_the_clipboard_comes_back() {
     let expected = format!("{}\r\nsecond line 👍🏽 ünï", "Long paragraph. ".repeat(20));
     let Some((outcome, got)) = desk.run(
         ";long",
-        vec![InjectionStep::DeleteBack(5), text(&long)],
+        &[InjectionStep::DeleteBack(5), text(&long)],
         &[],
         &expected,
     ) else {
@@ -289,7 +310,7 @@ fn a_rich_paste_step_pastes_and_restores() {
     // An edit control takes the plain text of a rich paste.
     let Some((outcome, got)) = desk.run(
         "",
-        vec![InjectionStep::Paste(ClipboardContent::rich(
+        &[InjectionStep::Paste(ClipboardContent::rich(
             "rich text",
             "<b>rich</b> text",
         ))],
@@ -335,7 +356,7 @@ fn clipboard_is_restored_after_every_one_of_fifty_pastes() {
 
     for run in 0..50 {
         let pasted = format!("paste number {run} ✓");
-        let Some((outcome, got)) = desk.run("", vec![text(&pasted)], &[], &pasted) else {
+        let Some((outcome, got)) = desk.run("", &[text(&pasted)], &[], &pasted) else {
             return;
         };
         assert_eq!(

@@ -4,7 +4,7 @@
 # request by itself, so it does not slow the PR checks down.
 #
 # - build: one job per OS builds the installer: a universal (Apple silicon + Intel) Iamb.app in a
-#   .dmg on macOS, a per-user NSIS setup.exe on Windows, a .deb on Linux (ADR-0030). The service
+#   .dmg on macOS, a per-user NSIS setup.exe on Windows (ADR-0030; the Linux .deb is off). The service
 #   ships inside each: as the helper app Iamb.app/Contents/Library/LoginItems/Iamb Service.app
 #   on macOS (ADR-0021), as iamb-service(.exe) next to iamb-desktop(.exe) elsewhere.
 # - smoke: one job per OS, on a fresh runner that never built anything, installs that
@@ -41,7 +41,8 @@ jobs:
         include:
           - { os: macos-latest, platform: macos }
           - { os: windows-latest, platform: windows }
-          - { os: ubuntu-latest, platform: linux }
+          # Linux (the .deb) is not built (owner, 2026-12-04); its steps below are kept but do
+          # not run. Add `{ os: ubuntu-latest, platform: linux }` back to build it again.
     defaults:
       run:
         shell: bash
@@ -313,7 +314,8 @@ jobs:
         include:
           - { os: macos-latest, platform: macos }
           - { os: windows-latest, platform: windows }
-          - { os: ubuntu-latest, platform: linux }
+          # Linux (the .deb) is not built (owner, 2026-12-04); its steps below are kept but do
+          # not run. Add `{ os: ubuntu-latest, platform: linux }` back to build it again.
     steps:
       # Only the smoke scripts; nothing is built on this runner.
       - uses: actions/checkout@v4

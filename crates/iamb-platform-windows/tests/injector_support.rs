@@ -10,7 +10,7 @@
 #![allow(dead_code)]
 
 use std::ptr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
@@ -32,13 +32,14 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, SetFocus,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, CallNextHookEx, CreateWindowExW, DestroyWindow, DispatchMessageW,
-    ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN, GUITHREADINFO, GetForegroundWindow,
-    GetGUIThreadInfo, GetMessageW, GetWindowThreadProcessId, HC_ACTION, HWND_MESSAGE,
-    KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SW_SHOW,
-    SendMessageW, SetForegroundWindow, SetWindowsHookExW, ShowWindow, TranslateMessage,
-    UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_GETTEXT, WM_GETTEXTLENGTH, WM_QUIT, WM_SETTEXT,
-    WM_USER, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    BringWindowToTop, CallNextHookEx, CallWindowProcW, CreateWindowExW, DestroyWindow,
+    DispatchMessageW, ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN, GUITHREADINFO, GWLP_WNDPROC,
+    GetForegroundWindow, GetGUIThreadInfo, GetMessageW, GetWindowLongPtrW,
+    GetWindowThreadProcessId, HC_ACTION, HWND_MESSAGE, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG,
+    PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SW_SHOW, SendMessageW, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowsHookExW, ShowWindow, TranslateMessage, UnhookWindowsHookEx,
+    WH_KEYBOARD_LL, WM_GETTEXT, WM_GETTEXTLENGTH, WM_KILLFOCUS, WM_QUIT, WM_SETTEXT, WM_USER,
+    WNDPROC, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 
 /// `EM_SETSEL` (its namespace is not among the crate's bindings).
@@ -177,6 +178,40 @@ impl Drop for Sealer {
 // The test window
 // ---------------------------------------------------------------------------------------------
 
+/// How many times a test window has lost the keyboard focus. A key the system delivers while
+/// another window holds the focus goes to that window, so a test that loses some of its keys
+/// can tell whether the desktop took them (another program came to the front) or the
+/// injector lost them.
+static FOCUS_LOSSES: AtomicU64 = AtomicU64::new(0);
+
+/// The edit control's own window procedure, which [`count_focus_losses`] hands every message
+/// to. Every edit control has the same one.
+static EDIT_PROC: AtomicUsize = AtomicUsize::new(0);
+
+/// How many times a test window has lost the keyboard focus so far.
+pub(crate) fn focus_losses() -> u64 {
+    FOCUS_LOSSES.load(Ordering::SeqCst)
+}
+
+/// The test windows' window procedure: counts `WM_KILLFOCUS`, then lets the edit control do
+/// its work.
+unsafe extern "system" fn count_focus_losses(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if message == WM_KILLFOCUS {
+        FOCUS_LOSSES.fetch_add(1, Ordering::SeqCst);
+    }
+    // SAFETY: `EDIT_PROC` holds the window procedure `SetWindowLongPtrW` returned when this
+    // procedure replaced it, stored before the replacement could deliver a message; a window
+    // procedure and an `Option` of one have the same size and layout.
+    let edit = unsafe { std::mem::transmute::<usize, WNDPROC>(EDIT_PROC.load(Ordering::SeqCst)) };
+    // SAFETY: the arguments are the ones the system called this procedure with.
+    unsafe { CallWindowProcW(edit, window, message, wparam, lparam) }
+}
+
 /// A visible, multi-line edit control on a thread of its own, with a message loop.
 pub(crate) struct TestWindow {
     window: usize,
@@ -216,6 +251,21 @@ impl TestWindow {
             let _ = ready.send((!window.is_null()).then_some((window as usize, thread_id)));
             if window.is_null() {
                 return;
+            }
+            // Count the window's focus losses (`count_focus_losses`). The edit control's own
+            // procedure is stored first: the window gets messages only from this thread's loop
+            // and the calls below.
+            // SAFETY: `window` is this thread's window; asking for its procedure changes nothing.
+            let edit = unsafe { GetWindowLongPtrW(window, GWLP_WNDPROC) };
+            EDIT_PROC.store(edit.cast_unsigned(), Ordering::SeqCst);
+            // SAFETY: `count_focus_losses` is a window procedure that passes every message on to
+            // the one stored above.
+            unsafe {
+                SetWindowLongPtrW(
+                    window,
+                    GWLP_WNDPROC,
+                    (count_focus_losses as *const () as usize).cast_signed(),
+                );
             }
             // SAFETY: `window` is this thread's window.
             unsafe { ShowWindow(window, SW_SHOW) };
