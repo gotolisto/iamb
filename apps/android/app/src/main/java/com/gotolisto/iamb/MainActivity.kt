@@ -1,11 +1,13 @@
 package com.gotolisto.iamb
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -23,11 +25,16 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * The test build's only screen: a setup checklist that shows what is done (keyboard turned on, keyboard
- * chosen), the snippets to try, and fields to try them in.
+ * The app's screen. First the recommended way, snippets with the user's own keyboard (the Accessibility
+ * service, ADR-0035): what it reads and never reads, shown before the user turns it on, and a step that turns
+ * into a check mark. Then the other ways (the text menu, the Iamb keyboard), fields to try snippets in, and
+ * the snippets.
  */
 class MainActivity : Activity() {
 
+    private lateinit var serviceStep: Step
+    private lateinit var restrictedHint: TextView
+    private lateinit var restrictedButton: Button
     private lateinit var enableStep: Step
     private lateinit var chooseStep: Step
 
@@ -55,19 +62,37 @@ class MainActivity : Activity() {
 
         column.addView(text("Iamb", 30f, bold = true))
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
-        column.addView(text("Snippet keyboard · test build $version", 14f, color = muted).apply { setPadding(0, 0, 0, dp(20f)) })
+        column.addView(text("Snippets on Android · test build $version", 14f, color = muted).apply { setPadding(0, 0, 0, dp(16f)) })
 
-        enableStep = step(column, "1", "Turn on the Iamb keyboard", "Open settings") {
-            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        // ---- with your own keyboard ----
+        column.addView(heading("With your own keyboard").apply { setPadding(0, 0, 0, dp(6f)) })
+        column.addView(disclosure())
+        serviceStep = step(column, "1", "Turn on Iamb in Accessibility", "Open Accessibility settings") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        chooseStep = step(column, "2", "Switch to Iamb", "Choose keyboard") {
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+        restrictedHint = text(
+            "Is Iamb greyed out there? Android blocks this for apps installed from a file until you allow it: " +
+                "open App info, tap ⋮ (top right), choose Allow restricted settings, then try again.",
+            14f, color = muted,
+        )
+        column.addView(restrictedHint)
+        restrictedButton = Button(this).apply {
+            text = "Open App info"
+            isAllCaps = false
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
         }
+        column.addView(restrictedButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6f) })
 
         column.addView(heading("Try it"))
         column.addView(field("Message: type brb and a space", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES))
         column.addView(field("Search box: Enter says Search", InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEARCH))
         column.addView(field("Password: snippets never expand here", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD))
+        column.addView(text(
+            "If your keyboard autocorrects an abbreviation (omw → now), add the abbreviation to your keyboard's dictionary.",
+            13f, color = muted,
+        ))
 
         column.addView(heading("Snippets in this build"))
         for (s in Snippets.all) {
@@ -79,9 +104,24 @@ class MainActivity : Activity() {
             row.addView(text("→  ${s.shown}", 16f), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             column.addView(row)
         }
+
+        // ---- other ways ----
+        column.addView(heading("Other ways"))
         column.addView(text(
-            "Type the abbreviation, then a space or punctuation. Backspace right after does not undo yet. " +
-                "Everything stays on this phone: the app has no internet access.",
+            "Text menu, nothing to turn on: select an abbreviation, then tap Iamb in the menu next to Copy and " +
+                "Paste (it may be under ⋮). Select any other text to pick a snippet from the list.",
+            15f,
+        ).apply { setPadding(0, 0, 0, dp(12f)) })
+        column.addView(text("The Iamb keyboard, if you prefer it to yours. While it is on, the Accessibility service pauses.", 15f).apply { setPadding(0, 0, 0, dp(8f)) })
+        enableStep = step(column, "A", "Turn on the Iamb keyboard", "Open keyboard settings") {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+        chooseStep = step(column, "B", "Switch to Iamb", "Choose keyboard") {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+        }
+
+        column.addView(text(
+            "Everything stays on this phone: the app has no internet access.",
             13f, color = muted,
         ).apply { setPadding(0, dp(16f), 0, 0) })
 
@@ -104,6 +144,29 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
+    /** What the service reads and never reads, shown before the user turns it on (ADR-0035, rule 8). */
+    private fun disclosure(): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14f).toFloat()
+                setStroke(dp(1f), muted)
+            }
+        }
+        box.addView(text("What Iamb can see", 15f, bold = true).apply { setPadding(0, 0, 0, dp(4f)) })
+        box.addView(text(
+            "Android lists Iamb under Accessibility because that is how an app may change text in other apps. " +
+                "Iamb uses it only to swap an abbreviation for its snippet:\n" +
+                "•  It looks only at the text box you are typing in, and only at the word before the cursor.\n" +
+                "•  It never reads password boxes or anything else on screen.\n" +
+                "•  It keeps nothing and has no internet access.",
+            14f,
+        ))
+        parentMargin(box, dp(10f))
+        return box
+    }
+
     override fun onResume() {
         super.onResume()
         refreshSteps()
@@ -117,17 +180,33 @@ class MainActivity : Activity() {
 
     private fun refreshSteps() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
-        val chosen = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        val keyboardOn = imm.enabledInputMethodList.any { it.packageName == packageName }
+        val keyboardChosen = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
             ?.startsWith("$packageName/") == true
-        show(enableStep, "1", enabled, if (enabled) "Done." else "In the list, switch Iamb on and accept the warning.", true)
-        show(chooseStep, "2", chosen,
+        val serviceOn = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.split(':')
+            ?.any { ComponentName.unflattenFromString(it)?.packageName == packageName } == true
+
+        show(serviceStep, "1", serviceOn,
             when {
-                chosen -> "Done. Iamb is your keyboard now; the 🌐 key switches back."
-                enabled -> "Pick Iamb in the list."
+                serviceOn && keyboardChosen -> "On, but paused: the Iamb keyboard is active and expands by itself."
+                serviceOn -> "On. Type brb and a space in any app, with your own keyboard."
+                else -> "In the list, open Iamb (it may be under Installed apps or Downloaded apps) and switch it on."
+            },
+            true,
+        )
+        val restricted = !serviceOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        restrictedHint.visibility = if (restricted) View.VISIBLE else View.GONE
+        restrictedButton.visibility = if (restricted) View.VISIBLE else View.GONE
+
+        show(enableStep, "A", keyboardOn, if (keyboardOn) "Done." else "In the list, switch Iamb on and accept the warning.", true)
+        show(chooseStep, "B", keyboardChosen,
+            when {
+                keyboardChosen -> "Done. Iamb is your keyboard now; its 🌐 key switches back."
+                keyboardOn -> "Pick Iamb in the list."
                 else -> "Turn it on first."
             },
-            enabled,
+            keyboardOn,
         )
     }
 
@@ -163,6 +242,11 @@ class MainActivity : Activity() {
         box.addView(body, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         parent.addView(box, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10f) })
         return Step(badge, detail, button)
+    }
+
+    private fun parentMargin(view: View, bottom: Int) {
+        view.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = bottom }
     }
 
     private fun circle(color: Int) = GradientDrawable().apply {

@@ -1,6 +1,7 @@
 package com.gotolisto.iamb
 
 import android.annotation.SuppressLint
+import com.gotolisto.iamb.Expansion.refreshClock
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
@@ -25,11 +26,9 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.TextView
-import java.time.LocalDateTime
 import uniffi.iamb_ffi.ImeAction
 import uniffi.iamb_ffi.ImeBoundary
 import uniffi.iamb_ffi.ImeEngine
-import uniffi.iamb_ffi.SnippetDef
 
 /**
  * The Iamb keyboard, test version: QWERTY with shift, a numbers-and-symbols layer, and the Rust engine
@@ -74,7 +73,7 @@ class IambIme : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         engine = try {
-            ImeEngine(Snippets.all.map { SnippetDef(it.abbreviation, it.body) })
+            Expansion.newEngine()
         } catch (t: Throwable) {
             Log.e(TAG, "the engine did not load", t)
             engineProblem = "Snippets are off: the engine did not load."
@@ -167,17 +166,7 @@ class IambIme : InputMethodService() {
 
     /** The phone's time, for `{date}` and `{time}`. Cheap; done before every key so a long-open field stays right. */
     private fun refreshClock() {
-        val now = LocalDateTime.now()
-        withEngine(Unit) {
-            it.setLocalTime(
-                now.year,
-                now.monthValue.toUByte(),
-                now.dayOfMonth.toUByte(),
-                now.hour.toUByte(),
-                now.minute.toUByte(),
-                now.second.toUByte(),
-            )
-        }
+        withEngine(Unit) { it.refreshClock() }
     }
 
     private fun apply(ic: InputConnection, actions: List<ImeAction>) {
@@ -211,12 +200,8 @@ class IambIme : InputMethodService() {
 
     /** The field shows the abbreviation (and delimiter) right before the caret, at the start of a word if it must be. */
     private fun fieldShows(ic: InputConnection, d: ImeAction.DeleteBack): Boolean {
-        if (d.expected.isEmpty()) return false
-        val before = ic.getTextBeforeCursor(d.expected.length + 1, 0)?.toString() ?: return false
-        if (!before.endsWith(d.expected, ignoreCase = true)) return false
-        val rest = before.length - d.expected.length
-        if (!d.wordStart || rest == 0) return true
-        return !Character.isLetterOrDigit(before.codePointBefore(rest))
+        val before = ic.getTextBeforeCursor(d.expected.length + 1, 0) ?: return false
+        return Expansion.shows(before, d)
     }
 
     // ---- keys ----

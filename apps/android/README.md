@@ -1,14 +1,31 @@
 # Iamb for Android: test build
 
-A keyboard (an Android input method) that expands snippets with the same Rust engine as the desktop
-app. This is the **test build**: QWERTY with shift and caps lock, a numbers-and-symbols layer, a key to
-switch keyboards, four hard-coded snippets, no sync, no network. It proves the engine runs inside a phone
-keyboard and that password fields are left alone.
+Snippets on Android with the same Rust engine as the desktop app, in three ways (ADR-0035):
 
-## How it works
+1. **With your own keyboard** (recommended): an Accessibility service, `IambAccessibility`. Each time a text
+   field changes, it feeds the word before the caret to the engine and, if that word is an abbreviation followed
+   by a delimiter, sets the field's text and caret.
+2. **The text menu**, nothing to turn on: select an abbreviation and tap **Iamb** next to Copy and Paste
+   (`TextMenuActivity`, Android's `PROCESS_TEXT`). Any other selection opens a list of snippets.
+3. **The Iamb keyboard** (`IambIme`), for people who prefer it: QWERTY with shift and caps lock, numbers and
+   symbols, a key to switch keyboards. The Accessibility service pauses while it is the active keyboard.
 
-Android does not let an app watch every keystroke system-wide, so Iamb is the keyboard. It sees the
-text it commits and edits the field through an `InputConnection`. That is the desktop service's
+This is the **test build**: four hard-coded snippets, no sync, no network.
+
+## The Accessibility service (ADR-0035)
+
+It asks Android for text-changed events only. On each one that put text at the caret of an editable field that
+is not a password field, it reads that field, takes the characters before the caret back to the last space
+(65 at most), feeds them to the engine as if just typed (`Expansion.feed`), checks the field shows the
+abbreviation (`Expansion.shows`), and sets the new text and caret. It ignores the event its own edit causes.
+Nothing is kept between events. The app shows what it reads before sending the user to Android's settings.
+
+On Android 13 and later, an app installed from a file cannot be turned on in Accessibility until the user opens
+App info, taps ⋮ and chooses **Allow restricted settings**; the app explains this.
+
+## The keyboard
+
+The keyboard sees the text it commits and edits the field through an `InputConnection`. That is the desktop service's
 shape (characters in, edits out), so `crates/iamb-ffi` wraps `iamb_core::engine::Engine`:
 
 | Keyboard event | Engine call | Edits back |
@@ -33,6 +50,9 @@ If the engine fails to load or a call fails, the keyboard keeps typing and its t
 
 ## What is verified
 
+- `apps/android/check-expansion.sh` (also in CI): 21 checks of `Expansion.kt` (what the service, the text menu
+  and the keyboard share) against the real engine on a computer: first word in an empty field, after other text,
+  punctuation, never mid-word, emoji, `{cursor}`, `{date}`, the check before deleting, and the text menu.
 - `cargo test -p iamb-ffi`: 16 unit tests and 1 doc test pass (expansion at the delimiter, several expansions in
   one field, the expected text, Backspace back to a word start, nothing in a password field, nothing before `start_input`, backspace, `{cursor}`,
   `{date}`, replacing snippets).
@@ -42,8 +62,9 @@ If the engine fails to load or a call fails, the keyboard keeps typing and its t
 
 ## What is not verified
 
-The APK has not been installed or run on a phone yet. Not yet checked: that the keyboard can be enabled and chosen,
-that the native library loads on a device, and that `brb ` expands in a real app.
+The keyboard was tested on a Samsung phone (owner, 2026-12-03): it installs, turns on, and expands repeatedly in a
+field. The Accessibility service and the text menu have not run on a phone yet: turning the service on, its
+edits in real apps (with Gboard and Samsung Keyboard), and the text menu entry are unchecked.
 
 ## Get the app without Android Studio (CI build)
 
@@ -54,7 +75,8 @@ touches `apps/android`, `crates/iamb-ffi` or `crates/iamb-core`, and on demand (
    be signed in). It is a zip with one `.apk` inside.
 2. Copy the `.apk` to the phone (USB, Drive, email to yourself) and open it. Android asks to allow installing
    from this source; allow it for that one app.
-3. Open Iamb and follow the steps on its screen (each one shows a check mark when done).
+3. Open Iamb and follow the steps on its screen (each one shows a check mark when done). For the Accessibility
+   service on Android 13 and later, allow restricted settings first (above).
 
 Every build is signed with the same test key (`app/debug.keystore`, committed on purpose: it signs test builds
 only, and its password is the public default `android`) and numbered with the CI run number, so a newer build
@@ -81,13 +103,19 @@ once. A Play Store release needs its own secret key, kept out of the repository.
 
 1. **`unsafe`**: decided. ADR-0034 (accepted) lets `iamb-ffi` allow documented `unsafe`.
 2. **Network.** The manifest has no `INTERNET` permission. Sync needs it, and Android applies permissions to
-   the whole app, so the keyboard would then be able to reach the network. The owner chose one app; the
+   the whole app, so the keyboard and the Accessibility service would then be able to reach the network. The owner chose one app; the
    privacy page must say what that means (ADR-0008's guarantee cannot be machine-checked per process).
 3. **`panic = "abort"`** is set for release builds of the workspace. A bug in the engine would kill the
    keyboard process instead of unwinding, so the keyboard's "snippets are off" fallback cannot catch it.
    Probably right for a keyboard (Android restarts it), but decide.
+4. **Accessibility service**: decided. ADR-0035 (accepted) sets what it may read and keep.
 
 ## Known gaps in the test build
+
+- Accessibility service: it replaces the field's whole text, so an app can lose rich formatting in that field
+  or its own undo history; fields that do not expose their text (some web pages, custom editors) do not expand;
+  the keyboard may autocorrect an abbreviation first; an abbreviation the keyboard capitalised (`Brb`) expands
+  as written (`be right back`), the engine's default case mode.
 
 - No autocorrect, word suggestions, long-press accents, swipe typing or emoji.
 - Backspace right after an expansion does not put the abbreviation back.

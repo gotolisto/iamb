@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown in Android's Accessibility settings. ADR-0035: say what the service reads and never reads. -->
+    <string name="accessibility_label">Iamb snippets</string>
+    <string name="accessibility_description">Iamb swaps an abbreviation you type (like brb) for its snippet (be right back), with whatever keyboard you use. It looks only at the text box you are typing in, and only at the word before the cursor. It never reads password boxes or anything else on screen, keeps nothing and has no internet access.</string>
+</resources>

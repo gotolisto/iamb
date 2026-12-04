@@ -46,6 +46,11 @@ jobs:
           echo "NDK: ${ANDROID_NDK_HOME:-not set}"
           apps/android/build-rust.sh
 
+      - name: Expansion logic against the real engine (no phone needed)
+        run: |
+          kotlinc -version
+          apps/android/check-expansion.sh
+
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build the debug APK
