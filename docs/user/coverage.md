@@ -13,7 +13,7 @@ Status:
 - **Not in this version**: the feature belongs to sync or accounts, which are in progress.
 - **TODO**: the page says something that still needs confirming. The TODO is also in the page itself.
 
-Counts: 115 features listed. Documented 101, Gap 9, Not in this version 5. The gaps and TODOs are
+Counts: 115 features listed. Documented 103, Gap 9, Not in this version 3. The gaps and TODOs are
 listed at the end. Documented rows were checked against the code on the date of the last review:
 claims the code did not support were corrected or removed, and the pages say where something is
 not confirmed.
@@ -129,7 +129,7 @@ not confirmed.
 | Send crash reports switch (saved; nothing sends reports) and local crash reports | `PrivacySection.tsx`, `crash.rs`, `architecture.md` 8 rule 9 | [Settings](settings.md#privacy), [Privacy](privacy.md#crash-reports) | Documented as not sent, with a TODO |
 | About: licence and source link | `AboutSection.tsx` | [Settings](settings.md#about) | Documented |
 | Version in About | UX spec 4.7, `AboutSection.tsx` | [Settings](settings.md#about) | Documented |
-| Account section | UX spec 4.7 | [Accounts](accounts.md) | Not in this version (accounts) |
+| Account section | `AccountSection.tsx`, UX spec 4.7 | [Accounts](accounts.md), [Settings](settings.md#account) | Documented |
 | Open the log folder from About | UX spec 4.7, `AboutSection.tsx`, `settings.rs` `open_folder` | [Settings](settings.md#about) | Documented |
 
 ## Menu, onboarding and system
@@ -177,7 +177,7 @@ not confirmed.
 | Compatibility notes by app type | `compatibility-matrix.md`, `compatibility-run.md` | [Troubleshooting](troubleshooting.md#apps-that-need-care) | Documented, results TODO |
 | Keyboard shortcut reference | `ux/spec.md` 5, app | [Keyboard](keyboard.md) | Documented |
 | Sync between computers | `sync-design.md` | [Sync](sync.md) | Not in this version (sync) |
-| Accounts and sign-in | `architecture.md` 6.4 | [Accounts](accounts.md) | Not in this version (accounts) |
+| Accounts and sign-in | `iamb-sync` `account.rs`, ADR-0020 | [Accounts](accounts.md) | Documented |
 
 ## Gaps and TODOs
 
@@ -206,8 +206,9 @@ saying they are missing. Each one needs a decision before the page can say more.
 12. **Linux desktop.** The architecture says Linux is for development and the command line, and the
     Linux package is marked development. The pages follow the architecture.
 13. **Accessibility results.** The manual screen-reader runs are not recorded.
-14. **Review of snippets from other people, shared folders, accounts.** Belong to sync and accounts,
-    which are in progress. The sync client crate exists but nothing starts it.
+14. **Review of snippets from other people, shared folders.** Belong to sync, which is in
+    progress. The service's supervisor starts the sync agent and Settings → Account signs in; the
+    pages for shared folders and review wait for their screens.
 
 Not verified against code or a running app: the text of system prompts in the installers, what opening
 the installed app starts, whether the menu's Quit leaves the service running, and the screen-reader

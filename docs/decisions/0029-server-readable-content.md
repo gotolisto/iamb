@@ -1,6 +1,6 @@
 # ADR-0029: Synced content is readable by the server in version 1; the server never interprets it
 
-Status: proposed (task 4.1; open question 2 of `docs/sync-design.md` §13 is the owner's; revised after the independent review of the design).
+Status: accepted (approved by the owner on 2026-12-04, with open question 1 answered: signing in syncs the whole library of that computer). Proposed in task 4.1 and revised after the independent review of the design.
 
 **Context.** Architecture §8 promises that typed text never leaves the machine and treats other members of shared folders as untrusted. It does not say whether the server may read what is synced. Snippets can hold addresses, bank details and signatures, so the answer has to be stated before anything is stored. End-to-end encryption is possible, but sign-in has no password to derive a key from, sharing needs a key per folder handed to each member by a device that already has it, and a shared folder must appear within 10 seconds.
 
