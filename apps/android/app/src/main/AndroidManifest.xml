@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No INTERNET permission on purpose: the quick test never leaves the phone. Sync (a later step) is
-         the decision that changes this; see apps/android/README.md. -->
+    <!-- Sync after the user signs in (ADR-0036). Only the ":sync" process has network code: the keyboard, the
+         Accessibility service and the text menu run in the main process, which never loads it. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Sync jobs wait for a network (JobScheduler's network constraint). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The 15-minute sync round is kept across restarts of the phone (a persisted job). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="false"
@@ -62,5 +67,30 @@
                 android:name="android.view.im"
                 android:resource="@xml/method" />
         </service>
+
+        <!-- ===== The sync process (ADR-0036): every component below runs in ":sync", and nothing else does. ===== -->
+
+        <!-- Settings → Account, and where a sign-in link comes back (com.gotolisto.iamb:/sign-in, ADR-0036 point 7). -->
+        <activity
+            android:name=".sync.AccountActivity"
+            android:exported="true"
+            android:label="Account"
+            android:launchMode="singleTask"
+            android:process=":sync"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.gotolisto.iamb" />
+            </intent-filter>
+        </activity>
+
+        <!-- A sync round, run by JobScheduler: soon after a change on the phone, and every 15 minutes. -->
+        <service
+            android:name=".sync.SyncJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:process=":sync" />
     </application>
 </manifest>

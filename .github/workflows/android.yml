@@ -10,6 +10,11 @@ on:
       - "crates/iamb-core/**"
       # The phone's library (ADR-0036): iamb-ffi depends on the store.
       - "crates/iamb-store/**"
+      # Sync in the app's ":sync" process (ADR-0036): iamb-sync-ffi and what it builds on.
+      - "crates/iamb-sync-ffi/**"
+      - "crates/iamb-sync/**"
+      - "crates/iamb-ipc/**"
+      - "crates/iamb-platform/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -42,7 +47,10 @@ jobs:
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           cargo install cargo-ndk --locked
 
-      - name: Build the engine and the Kotlin bindings
+      - name: The keyboard's process never touches the sync library (ADR-0036)
+        run: apps/android/check-sync-split.sh
+
+      - name: Build the engine, sync and the Kotlin bindings
         # The runner image ships the NDK and sets ANDROID_NDK_HOME; cargo-ndk reads it.
         run: |
           echo "NDK: ${ANDROID_NDK_HOME:-not set}"
@@ -57,6 +65,11 @@ jobs:
 
       - name: Build the debug APK
         working-directory: apps/android
+        # The sync project, as for the desktop build (repository variables; empty when unset, and the Account
+        # screen then says sync is not set up). A publishable key, not a secret.
+        env:
+          IAMB_PROJECT_URL: ${{ vars.IAMB_PROJECT_URL }}
+          IAMB_PROJECT_KEY: ${{ vars.IAMB_PROJECT_KEY }}
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Upload the APK

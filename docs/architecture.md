@@ -52,7 +52,7 @@ the store directly under the store lock (§6.3).
 
 Rules enforced by CI:
 
-- `unsafe` is forbidden workspace-wide and allowed only in the two `iamb-platform-<os>` crates and in `iamb-ffi`, whose generated bindings need it ([ADR-0034](decisions/0034-android-ffi-unsafe.md)).
+- `unsafe` is forbidden workspace-wide and allowed only in the two `iamb-platform-<os>` crates and in `iamb-ffi` and `iamb-sync-ffi`, whose generated bindings need it ([ADR-0034](decisions/0034-android-ffi-unsafe.md), [ADR-0036](decisions/0036-android-sync.md)).
 - `iamb-service` contains no network code ([ADR-0008](decisions/0008-no-network-in-service.md)).
   Four checks together enforce it: (1) its resolved dependency tree, per target, is compared with
   a deny list of networking crates; (2) the enabled features of the `windows` bindings are compared

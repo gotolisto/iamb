@@ -7,14 +7,17 @@ $here = $PSScriptRoot
 $root = Resolve-Path (Join-Path $here '..\..')
 Push-Location $root
 try {
-    # 1. The engine as a .so per phone architecture, into the app's jniLibs.
-    cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o (Join-Path $here 'app\src\main\jniLibs') build -p iamb-ffi --release
+    # 1. The two libraries as a .so per phone architecture, into the app's jniLibs (ADR-0036 point 2): the
+    #    engine and library for the main process, and sync for the sync process only.
+    cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o (Join-Path $here 'app\src\main\jniLibs') build -p iamb-ffi -p iamb-sync-ffi --release
 
-    # 2. The Kotlin that talks to it, generated from a build of the same code on this computer.
-    cargo build -p iamb-ffi
-    cargo run -p iamb-ffi --features cli --bin uniffi-bindgen -- generate `
-        --library target\debug\iamb_ffi.dll --language kotlin --no-format `
-        --out-dir (Join-Path $here 'app\src\main\java')
+    # 2. The Kotlin that talks to each, generated from a build of the same code on this computer.
+    cargo build -p iamb-ffi -p iamb-sync-ffi
+    foreach ($crate in 'iamb_ffi', 'iamb_sync_ffi') {
+        cargo run -p iamb-ffi --features cli --bin uniffi-bindgen -- generate `
+            --library "target\debug\$crate.dll" --language kotlin --no-format `
+            --out-dir (Join-Path $here 'app\src\main\java')
+    }
 }
 finally {
     Pop-Location

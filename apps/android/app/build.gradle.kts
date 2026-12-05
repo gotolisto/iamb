@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+/** A Java string literal of [value] (null reads as empty); only letters, digits and `:/._-` are kept. */
+fun quoted(value: String?): String =
+    "\"" + (value ?: "").filter { it.isLetterOrDigit() || it in ":/._-" } + "\""
+
 android {
     namespace = "com.gotolisto.iamb"
     compileSdk = 35
@@ -15,6 +19,11 @@ android {
         val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = build
         versionName = "0.1.$build-test"
+
+        // The sync project (ADR-0036): the same repository variables as the desktop build. Empty in a build
+        // without them; the Account screen then says sync is not set up. A publishable key, not a secret.
+        buildConfigField("String", "IAMB_PROJECT_URL", quoted(System.getenv("IAMB_PROJECT_URL")))
+        buildConfigField("String", "IAMB_PROJECT_KEY", quoted(System.getenv("IAMB_PROJECT_KEY")))
 
         // The Rust engine is built for these (64-bit phones, 32-bit phones, the emulator on a PC). See build-rust.sh.
         ndk {
@@ -38,6 +47,10 @@ android {
         release {
             isMinifyEnabled = false
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

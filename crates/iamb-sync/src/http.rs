@@ -7,6 +7,8 @@
 //! `rustls` (Apache-2.0, ISC or MIT) with the `ring` provider rather than OpenSSL. The trusted
 //! roots are the operating system's (`rustls-native-certs`, Apache-2.0, ISC or MIT), which also
 //! honours `SSL_CERT_FILE`, so a machine behind an inspecting proxy works as it does for the system.
+//! Android has no such API for native code: there the roots are the system's certificate folder
+//! ([`ANDROID_ROOTS`], ADR-0036).
 //! A proxy named in the environment (`HTTPS_PROXY`) is used. A call has 40 seconds (§6.1).
 //!
 //! Neither the tokens nor any argument or answer is logged.
@@ -44,11 +46,43 @@ impl std::fmt::Debug for Project {
 ///
 /// No root certificate could be loaded.
 pub fn root_certs() -> Result<Vec<rustls::pki_types::CertificateDer<'static>>, String> {
-    let found = rustls_native_certs::load_native_certs();
-    if found.certs.is_empty() {
+    #[cfg(target_os = "android")]
+    let certs = ANDROID_ROOTS
+        .iter()
+        .map(|dir| certs_in(std::path::Path::new(dir)))
+        .find(|found| !found.is_empty())
+        .unwrap_or_default();
+    #[cfg(not(target_os = "android"))]
+    let certs = rustls_native_certs::load_native_certs().certs;
+    if certs.is_empty() {
         return Err("no trusted root certificates found on this system".into());
     }
-    Ok(found.certs)
+    Ok(certs)
+}
+
+/// Where Android keeps the roots it trusts, first found first: the folder the Conscrypt module
+/// updates (Android 14 and later), then the system's own. Each file is one certificate in PEM,
+/// followed by its description as text. Certificates the user added are not trusted by apps
+/// (Android 7 and later), and neither are they here.
+pub const ANDROID_ROOTS: [&str; 2] = [
+    "/apex/com.android.conscrypt/cacerts",
+    "/system/etc/security/cacerts",
+];
+
+/// The certificates of the PEM files in `dir`; a file that holds none is skipped.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn certs_in(dir: &std::path::Path) -> Vec<rustls::pki_types::CertificateDer<'static>> {
+    use rustls::pki_types::pem::PemObject as _;
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<_> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    paths.sort();
+    paths
+        .iter()
+        .filter_map(|p| std::fs::read(p).ok())
+        .filter_map(|pem| rustls::pki_types::CertificateDer::from_pem_slice(&pem).ok())
+        .collect()
 }
 
 /// A `rustls` client configuration with the system's roots.
@@ -355,5 +389,39 @@ impl AuthClient {
             200..=299 | 401 | 403 | 404 => Ok(()),
             s => Err(CallError::Status(s)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::certs_in;
+
+    /// A self-signed P-256 certificate, made for this test only.
+    const TEST_ROOT: &str = "-----BEGIN CERTIFICATE-----
+MIIBiDCCAS+gAwIBAgIUUm5YcmrcMivbxBXPd0ubOoTrOiEwCgYIKoZIzj0EAwIw
+GTEXMBUGA1UEAwwOSWFtYiB0ZXN0IHJvb3QwIBcNMjYxMjA1MDUwNjQzWhgPMjEy
+NjExMTEwNTA2NDNaMBkxFzAVBgNVBAMMDklhbWIgdGVzdCByb290MFkwEwYHKoZI
+zj0CAQYIKoZIzj0DAQcDQgAE1x0/GJOB6VJi9tFfy0/8wu0MF/nD/GAbLNLx77bu
+q+FPsvVU9KbMqSQruaC3FwCYcGTFkPavHH6lM3RVQ+cCVaNTMFEwHQYDVR0OBBYE
+FOY7HtqbbZ/YkAa97+7TOVio4K9PMB8GA1UdIwQYMBaAFOY7HtqbbZ/YkAa97+7T
+OVio4K9PMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDRwAwRAIgaTFbuDY0
+grrbN0SLZpszDT4ofQkp+2zUKsqt3M0gVUYCIAZ375Mi73f+67ZOn8q4j3CDHwDz
+bL9vcfUmJnCSRClO
+-----END CERTIFICATE-----
+";
+
+    #[test]
+    fn android_root_files_are_read_with_their_text_after_the_pem() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        // As Android writes them: the PEM, then the certificate described as text.
+        std::fs::write(
+            dir.path().join("a1b2c3d4.0"),
+            format!("{TEST_ROOT}Certificate:\n    Data:\n        Version: 3 (0x2)\n"),
+        )
+        .expect("write");
+        std::fs::write(dir.path().join("README"), "not a certificate").expect("write");
+        let found = certs_in(dir.path());
+        assert_eq!(found.len(), 1);
+        assert!(certs_in(&dir.path().join("missing")).is_empty());
     }
 }

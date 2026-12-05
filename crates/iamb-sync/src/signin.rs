@@ -16,6 +16,10 @@
 //! cancelled, or [`SIGN_IN_WINDOW`] has passed. A request to any other path is answered "not found"
 //! and the wait goes on.
 //!
+//! On Android the link comes back to an address the app owns instead of a listener
+//! ([`request_link`], [`code_in`], ADR-0036 point 7): the mail app would have the listening process
+//! stopped.
+//!
 //! The project must allow `http://127.0.0.1:*/**` as a redirect address (Authentication, URL
 //! Configuration). Nothing here logs the address, the code or a token.
 
@@ -386,18 +390,68 @@ pub fn begin(auth: &AuthClient, email: &str) -> Result<Pending, SignInError> {
         return Err(SignInError::InvalidEmail);
     }
     let loopback = Loopback::open().map_err(|e| SignInError::Listener(e.kind().to_string()))?;
-    let pkce = Pkce::new().map_err(|e| SignInError::Listener(e.kind().to_string()))?;
-    auth.send_magic_link(email, &loopback.redirect_url(), pkce.challenge())
-        .map_err(|r| match r {
-            LinkRefusal::RateLimited => SignInError::RateLimited,
-            LinkRefusal::Refused => SignInError::Refused,
-            LinkRefusal::Failed(e) => SignInError::Network(e),
-        })?;
+    let pkce = request_link(auth, email, &loopback.redirect_url())?;
     Ok(Pending {
         loopback,
         pkce,
         deadline: Instant::now() + SIGN_IN_WINDOW,
     })
+}
+
+/// Asks for a link to `email` that comes back to `redirect_to`, an address the app owns without
+/// listening on it: on Android, `com.gotolisto.iamb:/sign-in` ([ADR-0036](../../../docs/decisions/0036-android-sync.md)
+/// point 7). The caller keeps the returned pair's verifier until the link comes back, and trades
+/// the [`code_in`] that address for the session's tokens with [`AuthClient::exchange_code`].
+///
+/// # Errors
+///
+/// [`SignInError::InvalidEmail`], [`SignInError::Listener`] when the system's random source failed,
+/// and the refusals of [`AuthClient::send_magic_link`].
+pub fn request_link(
+    auth: &AuthClient,
+    email: &str,
+    redirect_to: &str,
+) -> Result<Pkce, SignInError> {
+    let email = email.trim();
+    if !plausible_email(email) {
+        return Err(SignInError::InvalidEmail);
+    }
+    let pkce = Pkce::new().map_err(|e| SignInError::Listener(e.kind().to_string()))?;
+    auth.send_magic_link(email, redirect_to, pkce.challenge())
+        .map_err(|r| match r {
+            LinkRefusal::RateLimited => SignInError::RateLimited,
+            LinkRefusal::Refused => SignInError::Refused,
+            LinkRefusal::Failed(e) => SignInError::Network(e),
+        })?;
+    Ok(pkce)
+}
+
+/// The one-time code in the address a link came back to (`…/sign-in?code=…`).
+///
+/// # Errors
+///
+/// [`SignInError::LinkRefused`] when it has none: the authentication service sends the browser
+/// back with an error instead when the link had expired or was used already.
+pub fn code_in(url: &str) -> Result<String, SignInError> {
+    let query = url.split_once('?').map_or("", |(_, q)| q);
+    let query = query.split_once('#').map_or(query, |(q, _)| q);
+    match query_value(query, "code") {
+        Some(code) if !code.is_empty() => Ok(code),
+        _ => Err(SignInError::LinkRefused),
+    }
+}
+
+impl Pkce {
+    /// The pair whose verifier is `verifier`, kept while a link was on its way (Android keeps it in
+    /// the sync process's private files so a sign-in survives the process being stopped).
+    #[must_use]
+    pub fn from_verifier(verifier: String) -> Self {
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+        Self {
+            verifier,
+            challenge,
+        }
+    }
 }
 
 impl Pending {
@@ -433,7 +487,40 @@ impl Pending {
 
 #[cfg(test)]
 mod tests {
-    use super::{Pkce, SignInError, percent_decode, percent_encode, plausible_email, query_value};
+    use super::{
+        Pkce, SignInError, code_in, percent_decode, percent_encode, plausible_email, query_value,
+    };
+
+    #[test]
+    fn the_code_is_read_from_the_app_address() {
+        assert_eq!(
+            code_in("com.gotolisto.iamb:/sign-in?code=ab%2Fc").as_deref(),
+            Ok("ab/c")
+        );
+        assert_eq!(
+            code_in("com.gotolisto.iamb:/sign-in?x=1&code=k#frag").as_deref(),
+            Ok("k")
+        );
+        assert_eq!(
+            code_in("com.gotolisto.iamb:/sign-in?error=access_denied&error_description=expired"),
+            Err(SignInError::LinkRefused)
+        );
+        assert_eq!(
+            code_in("com.gotolisto.iamb:/sign-in?code="),
+            Err(SignInError::LinkRefused)
+        );
+        assert_eq!(
+            code_in("com.gotolisto.iamb:/sign-in"),
+            Err(SignInError::LinkRefused)
+        );
+    }
+
+    #[test]
+    fn a_kept_verifier_gives_the_same_challenge() {
+        let fresh = Pkce::from_bytes(&[7; 32]);
+        let kept = Pkce::from_verifier(fresh.verifier().to_owned());
+        assert_eq!(kept.challenge(), fresh.challenge());
+    }
 
     #[test]
     fn the_challenge_is_the_rfc_7636_example() {

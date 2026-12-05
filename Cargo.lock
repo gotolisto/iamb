@@ -1994,6 +1994,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "iamb-sync-ffi"
+version = "0.0.0"
+dependencies = [
+ "iamb-core",
+ "iamb-ipc",
+ "iamb-store",
+ "iamb-sync",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "uniffi",
+ "ureq",
+]
+
+[[package]]
 name = "iamb-testkit"
 version = "0.0.0"
 dependencies = [

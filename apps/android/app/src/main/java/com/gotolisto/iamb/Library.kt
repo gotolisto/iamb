@@ -11,6 +11,7 @@ import java.util.concurrent.Executors
 import uniffi.iamb_ffi.ImeEngine
 import uniffi.iamb_ffi.LibrarySnippet
 import uniffi.iamb_ffi.SnippetLibrary
+import com.gotolisto.iamb.sync.SyncRequests
 
 /**
  * The phone's library (`library.db`, ADR-0036 point 3) for everything in this process: the app's screen, the
@@ -18,7 +19,9 @@ import uniffi.iamb_ffi.SnippetLibrary
  *
  * The database is opened for one call at a time and closed again, always on [io], never on the main thread.
  * After a change ([changed]) the snippet list is read again and every listener hears it on the main thread;
- * the engines then read the library again ([reload]). Nothing here uses the network.
+ * the engines then read the library again ([reload]). A change the sync process made arrives as a broadcast
+ * ([SyncRequests.onLibraryChanged]); a change made here asks it for a round ([SyncRequests.soon]). Nothing here
+ * uses the network.
  */
 object Library {
 
@@ -45,7 +48,18 @@ object Library {
     @Synchronized
     fun get(context: Context): SnippetLibrary =
         library ?: SnippetLibrary(File(context.applicationContext.noBackupFilesDir, "library").path)
-            .also { library = it; changed(context) }
+            .also {
+                library = it
+                val app = context.applicationContext
+                SyncRequests.onLibraryChanged(app) { changed(app) }
+                changed(context)
+            }
+
+    /** The library was changed here (an import, an edit): read it again, and sync the change if signed in. */
+    fun edited(context: Context) {
+        changed(context)
+        SyncRequests.soon(context.applicationContext)
+    }
 
     /** Calls [listener] on the main thread after each change, until the returned function is called. */
     fun onChange(listener: () -> Unit): () -> Unit {
@@ -53,7 +67,7 @@ object Library {
         return { listeners.remove(listener) }
     }
 
-    /** The library changed (an import, an edit, later a sync): read the list again and tell the listeners. */
+    /** The library changed (here, or by a sync round): read the list again and tell the listeners. */
     fun changed(context: Context) {
         val lib = get(context)
         io.execute {

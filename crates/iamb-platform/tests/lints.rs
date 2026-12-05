@@ -1,7 +1,8 @@
 //! Guards on the manifests of the platform crates (architecture §2):
 //!
 //! - `unsafe` is forbidden workspace-wide and allowed only in the two OS crates and in
-//!   `iamb-ffi` (the generated bindings of the Android keyboard, proposed in ADR-0034), which
+//!   `iamb-ffi` and `iamb-sync-ffi` (the generated bindings of the Android app, ADR-0034 and
+//!   ADR-0036), which
 //!   must otherwise carry exactly the workspace lints (a crate cannot inherit the workspace
 //!   lints and override one, so they keep a copy);
 //! - the OS crates' dependencies are gated by target, so both crates build as empty shells
@@ -16,8 +17,8 @@ use toml::{Table, Value};
 const OS_CRATES: [&str; 2] = ["iamb-platform-windows", "iamb-platform-macos"];
 
 /// Crates other than the OS crates that may allow documented `unsafe`: the FFI bindings for the
-/// phone keyboards (ADR-0034). Every one must carry the same lint table as the OS crates.
-const FFI_CRATES: [&str; 1] = ["iamb-ffi"];
+/// phone apps (ADR-0034, ADR-0036). Every one must carry the same lint table as the OS crates.
+const FFI_CRATES: [&str; 2] = ["iamb-ffi", "iamb-sync-ffi"];
 
 fn may_allow_unsafe(name: &str) -> bool {
     OS_CRATES.contains(&name) || FFI_CRATES.contains(&name)
