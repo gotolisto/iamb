@@ -72,10 +72,15 @@ system does not offer it to your other devices.
 
 Nothing you type leaves your computer.
 
-The desktop app is designed to use the network only for update checks and, if you turn it on, for
-sending crash reports. This version does neither: it has no update check and no code that sends
-crash reports. Sync between your computers is not part of this version either. See
-[Sync](sync.md).
+The desktop app is designed to use the network only for update checks, sync if you sign in, and,
+if you turn it on, sending crash reports. This version has no update check and no code that sends
+crash reports.
+
+If you sign in to sync, the snippets on this computer are stored on Iamb's sync server. They are
+encrypted on the way and on disk, but the server and the people who run it can read them. Nothing
+else is sent: not what you type, not fill-in values, usage counts, settings or your clipboard. The
+address you sign in with goes to the server too, to send you the sign-in link. Until you sign in,
+Iamb connects to no server. See [Accounts](accounts.md).
 
 ## Crash reports
 

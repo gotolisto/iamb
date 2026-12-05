@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { LibraryEnv } from "../env";
 import { isMac } from "../model";
 import { AboutSection } from "./AboutSection";
+import { AccountSection } from "./AccountSection";
 import { AppsSection } from "./AppsSection";
 import { DatesSection } from "./DatesSection";
 import { GeneralSection } from "./GeneralSection";
@@ -21,6 +22,7 @@ const BODIES: Record<SectionId, (props: SectionProps) => React.ReactNode> = {
   shortcuts: (p) => <ShortcutsSection {...p} />,
   apps: (p) => <AppsSection {...p} />,
   passwords: (p) => <PasswordsSection {...p} />,
+  account: (p) => <AccountSection {...p} />,
   privacy: (p) => <PrivacySection {...p} />,
   about: (p) => <AboutSection {...p} />,
 };

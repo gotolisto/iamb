@@ -15,11 +15,14 @@
 //! | [`http`] | The transport over HTTPS to the REST interface (`ureq`, `rustls`) |
 //! | [`realtime`] | The live channel over the realtime WebSocket (`tungstenite`, `rustls`) |
 //! | [`auth`] | Tokens: the platform's secret store behind [`auth::TokenStore`], and their refresh |
+//! | [`signin`] | Signing in: the email link, PKCE and the loopback address (ADR-0020) |
+//! | [`account`] | The account endpoint the UI host signs in and out on (§6.4) |
 //! | `model` | A model of the server's rules (feature `model`), for the scenario replay and the two-device simulation |
 //!
 //! Nothing here logs a token or a row's content: logs carry message names, counts, durations and
 //! codes (architecture §6.1, §11.1 of the design).
 
+pub mod account;
 pub mod agent;
 pub mod api;
 pub mod auth;
@@ -29,6 +32,11 @@ pub mod http;
 pub mod model;
 pub mod realtime;
 pub mod schedule;
+pub mod signin;
+
+/// The agent's build version (in its hello to the service and its welcome on the account
+/// endpoint).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub use agent::{Agent, AgentConfig, RoundError, RoundReport, Stop};
 pub use api::{CallError, Failure, Refusal, Transport};

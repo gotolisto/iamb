@@ -188,6 +188,7 @@ describe("the page", () => {
       "Shortcuts",
       "Apps",
       "Passwords",
+      "Account",
       "Privacy",
       "About",
     ]);
@@ -631,6 +632,7 @@ describe("Privacy and About", () => {
       "Keys you type are held in memory for a moment and never saved or sent.",
       "How often you use a snippet is counted on this computer only.",
       "The log of why something did not expand lives in memory and is gone when Iamb restarts.",
+      "If you sign in to sync (Settings → Account), your snippets are stored on Iamb’s sync server, where the server and the people who run it can read them. Nothing else you do is sent.",
     ]);
     expect(
       screen.getByText("A report says where Iamb failed. It never contains what you typed, your snippets or your clipboard."),

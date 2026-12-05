@@ -108,11 +108,17 @@ recognise as password fields. See [Passwords](passwords.md).
 
 <!-- TODO: remove this note when the desktop app can send crash reports. No code in the UI host reads or uploads them yet (crash.rs, Cargo.toml). The Settings page still says "A report says where Iamb failed". -->
 
-Three statements that Settings also shows:
+Four statements that Settings also shows:
 
 - Keys you type are held in memory for a moment and never saved or sent.
 - How often you use a snippet is counted on this computer only.
 - The log of why something did not expand lives in memory and is gone when Iamb restarts.
+- If you sign in to sync (Settings → Account), your snippets are stored on Iamb's sync server,
+  where the server and the people who run it can read them. Nothing else you do is sent.
+
+## Account
+
+Signing in to sync, by a link sent to your email address. See [Accounts](accounts.md).
 
 ## About
 
@@ -128,4 +134,4 @@ Three statements that Settings also shows:
 These settings are planned but not in the app yet:
 
 - Check for updates and install them.
-- Account and sync settings (see [Sync](sync.md) and [Accounts](accounts.md)).
+- Shared folders and groups (see [Sync](sync.md)).

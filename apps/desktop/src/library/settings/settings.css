@@ -255,6 +255,30 @@
   margin-top: var(--space-4);
 }
 
+.library-root .st-account {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 560px;
+}
+
+.library-root .st-account p {
+  margin: 0;
+}
+
+.library-root .st-account-form,
+.library-root .st-account-waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.library-root .st-account-form .input {
+  width: 100%;
+  max-width: 360px;
+}
+
 @media (max-width: 720px) {
   .library-root .settings {
     grid-template-columns: minmax(0, 1fr);

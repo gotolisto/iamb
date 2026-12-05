@@ -861,6 +861,35 @@ pub struct SyncStatus {
     pub error: Option<String>,
 }
 
+/// Where the account stands, as the account endpoint reports it (architecture §6.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountState {
+    /// No account; nothing syncs and the agent makes no network connection.
+    SignedOut,
+    /// A sign-in link was sent; waiting for it to be opened on this computer.
+    SigningIn,
+    /// Signed in; the library syncs.
+    SignedIn,
+}
+
+/// The account, for the UI host's account screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountInfo {
+    /// Where it stands.
+    pub state: AccountState,
+    /// The address signed in, or the one a link was sent to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<Secret<String>>,
+    /// The last completed sync.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sync: Option<Timestamp>,
+    /// The last error code: of the last sign-in (`invalid_email`, `rate_limited`, `refused`,
+    /// `network`, `link_refused`, `code_refused`, `expired`, …) or of the last sync round.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 // ---------------------------------------------------------------------------------------------
 // Requests
 // ---------------------------------------------------------------------------------------------
@@ -1353,11 +1382,29 @@ pub enum RequestBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         focus: Option<FocusRef>,
     },
+
+    // ---- Account (the account endpoint, served by `iamb-sync`; §6.4, ADR-0020) ---------------
+    /// Where the account stands. → [`ResponseBody::Account`]
+    AccountStatus {},
+    /// Emails a sign-in link to `email`; the browser comes back to `iamb-sync` when it is opened
+    /// on this computer. → [`ResponseBody::Account`] (`signing_in`); the outcome comes as
+    /// [`EventBody::AccountChanged`]. `invalid` for an address that is not one.
+    BeginSignIn {
+        /// The address.
+        email: Secret<String>,
+    },
+    /// Stops waiting for the link. → [`ResponseBody::Account`]
+    CancelSignIn {},
+    /// Signs this computer out: the session ends and nothing syncs until the next sign-in. The
+    /// library stays on the computer. → [`ResponseBody::Account`]
+    SignOut {},
+    /// Syncs now rather than at the next scheduled round. → [`ResponseBody::Done`]
+    SyncNow {},
 }
 
 impl RequestBody {
     /// Every request name, in declaration order (the golden tests cover each).
-    pub const NAMES: [&'static str; 67] = [
+    pub const NAMES: [&'static str; 72] = [
         "list_folders",
         "list_snippets",
         "get_snippet",
@@ -1425,6 +1472,11 @@ impl RequestBody {
         "put_password",
         "delete_password",
         "type_password",
+        "account_status",
+        "begin_sign_in",
+        "cancel_sign_in",
+        "sign_out",
+        "sync_now",
     ];
 
     /// The request's name on the wire (its `type`), for logs.
@@ -1498,6 +1550,11 @@ impl RequestBody {
             Self::PutPassword { .. } => "put_password",
             Self::DeletePassword { .. } => "delete_password",
             Self::TypePassword { .. } => "type_password",
+            Self::AccountStatus {} => "account_status",
+            Self::BeginSignIn { .. } => "begin_sign_in",
+            Self::CancelSignIn {} => "cancel_sign_in",
+            Self::SignOut {} => "sign_out",
+            Self::SyncNow {} => "sync_now",
         }
     }
 
@@ -1571,6 +1628,11 @@ impl RequestBody {
             | Self::NoteAccessRemoval { .. }
             | Self::SignedOut { .. }
             | Self::ForeignFolders {} => Group::Sync,
+            Self::AccountStatus {}
+            | Self::BeginSignIn { .. }
+            | Self::CancelSignIn {}
+            | Self::SignOut {}
+            | Self::SyncNow {} => Group::Account,
         }
     }
 }
@@ -1806,11 +1868,16 @@ pub enum ResponseBody {
         /// The passwords.
         passwords: Vec<Password>,
     },
+    /// The account (the account endpoint).
+    Account {
+        /// Where it stands.
+        account: AccountInfo,
+    },
 }
 
 impl ResponseBody {
     /// Every response name, in declaration order.
-    pub const NAMES: [&'static str; 33] = [
+    pub const NAMES: [&'static str; 34] = [
         "done",
         "folders",
         "snippets",
@@ -1844,6 +1911,7 @@ impl ResponseBody {
         "abbreviation_check",
         "attachment",
         "passwords",
+        "account",
     ];
 
     /// The response's name on the wire (its `type`), for logs.
@@ -1883,6 +1951,7 @@ impl ResponseBody {
             Self::AbbreviationCheck { .. } => "abbreviation_check",
             Self::Attachment { .. } => "attachment",
             Self::Passwords { .. } => "passwords",
+            Self::Account { .. } => "account",
         }
     }
 }
@@ -1951,11 +2020,17 @@ pub enum EventBody {
     /// An expansion finished and was counted (Engine control). It names no snippet and carries
     /// no text: it only tells the UI host that one went through, so it can give feedback.
     ExpansionFinished {},
+    /// The account changed: a sign-in began, ended or failed, a sync round finished, or the
+    /// computer was signed out (Account; sent by `iamb-sync` on the account endpoint).
+    AccountChanged {
+        /// Where it stands now.
+        account: AccountInfo,
+    },
 }
 
 impl EventBody {
     /// Every event name, in declaration order.
-    pub const NAMES: [&'static str; 8] = [
+    pub const NAMES: [&'static str; 9] = [
         "library_changed",
         "status_changed",
         "palette_requested",
@@ -1964,6 +2039,7 @@ impl EventBody {
         "settings_changed",
         "outbox_changed",
         "expansion_finished",
+        "account_changed",
     ];
 
     /// The event's name on the wire (its `topic`), for logs.
@@ -1978,6 +2054,7 @@ impl EventBody {
             Self::SettingsChanged {} => "settings_changed",
             Self::OutboxChanged { .. } => "outbox_changed",
             Self::ExpansionFinished {} => "expansion_finished",
+            Self::AccountChanged { .. } => "account_changed",
         }
     }
 
@@ -1993,6 +2070,7 @@ impl EventBody {
             Self::DiagnosticAdded { .. } => Group::Diagnostics,
             Self::SettingsChanged {} => Group::Settings,
             Self::OutboxChanged { .. } => Group::Sync,
+            Self::AccountChanged { .. } => Group::Account,
         }
     }
 }

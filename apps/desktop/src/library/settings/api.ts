@@ -10,6 +10,7 @@
 // into "Test an abbreviation" travels in one command and is not kept (specification §9).
 
 import { type Invoke, invoke } from "../../ipc";
+import { type AccountApi, accountApi } from "./account";
 
 /** Every setting the service reads (architecture §7), by key. */
 export const SERVICE_KEYS = [
@@ -113,10 +114,13 @@ export function createSettingsApi(invoke: Invoke) {
   };
 }
 
-export type SettingsApi = ReturnType<typeof createSettingsApi>;
+export type SettingsApi = ReturnType<typeof createSettingsApi> & {
+  /** Settings → Account: the sync agent's commands (absent where there is no agent to ask). */
+  account?: AccountApi | undefined;
+};
 
 /** The commands of the running app. */
-export const settingsApi: SettingsApi = createSettingsApi(invoke);
+export const settingsApi: SettingsApi = { ...createSettingsApi(invoke), account: accountApi };
 
 // ---- Guards ---------------------------------------------------------------------------------
 

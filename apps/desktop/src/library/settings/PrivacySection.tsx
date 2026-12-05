@@ -11,6 +11,7 @@ export const PRIVACY_STATEMENTS = [
   "Keys you type are held in memory for a moment and never saved or sent.",
   "How often you use a snippet is counted on this computer only.",
   "The log of why something did not expand lives in memory and is gone when Iamb restarts.",
+  "If you sign in to sync (Settings → Account), your snippets are stored on Iamb’s sync server, where the server and the people who run it can read them. Nothing else you do is sent.",
 ];
 
 /** Privacy: what Iamb keeps, and the crash-report switch. */

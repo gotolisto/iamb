@@ -11,16 +11,17 @@
 //!
 //! An installation is found from this process's own canonical executable:
 //!
-//! - **macOS**: `<X>.app/Contents/MacOS/iamb-desktop` (the UI host) or
+//! - **macOS**: `<X>.app/Contents/MacOS/iamb-desktop` (the UI host),
 //!   `<X>.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service` (the
-//!   helper). Those two are its members.
+//!   helper) or `iamb-sync` beside it (the sync agent). Those three are its members.
 //! - **Windows**: an executable whose canonical directory is the canonical per-user
 //!   installation directory, `<LocalAppData>\Iamb`, the known folder taken from the system,
-//!   not from the environment. Its members are `iamb-desktop.exe` and `iamb-service.exe` there.
+//!   not from the environment. Its members are `iamb-desktop.exe`, `iamb-service.exe` and
+//!   `iamb-sync.exe` there.
 //!
-//! Only what the installer puts there is a member: the command-line tool and the sync agent do
-//! not ship yet, and a path where nothing ships would be free for any program to take. Each is
-//! added here, with its macOS bundle identifier in [`MAC_BUNDLE_IDS`], when it ships.
+//! Only what the installer puts there is a member: the command-line tool does not ship yet, and
+//! a path where nothing ships would be free for any program to take. Each is added here, with
+//! its macOS signing identifier in [`MAC_BUNDLE_IDS`], when it ships.
 //!
 //! Anywhere else (a development build, a copy elsewhere) this process belongs to no
 //! installation and trusts no peer under that policy.
@@ -61,15 +62,20 @@
 
 use std::path::{Component, Path, PathBuf};
 
-/// The macOS bundle identifiers of an installation's code, for the signed requirement: the
-/// main app (the UI host) and the helper (the service).
-pub const MAC_BUNDLE_IDS: [&str; 2] = ["org.iamb.Iamb", "org.iamb.Iamb.Service"];
+/// The macOS signing identifiers of an installation's code, for the signed requirement: the
+/// main app (the UI host), the helper (the service) and the sync agent, a plain executable in
+/// the helper signed with its own identifier (`apps/desktop/release/macos/build-helper.sh`).
+pub const MAC_BUNDLE_IDS: [&str; 3] = [
+    "org.iamb.Iamb",
+    "org.iamb.Iamb.Service",
+    "org.iamb.Iamb.Sync",
+];
 
 /// The helper app's path inside the main app bundle (ADR-0021).
 pub const MAC_HELPER: &str = "Contents/Library/LoginItems/Iamb Service.app";
 
 /// The executables an installation holds, by name without `.exe`: what the installer puts there.
-pub const MEMBER_NAMES: [&str; 2] = ["iamb-desktop", "iamb-service"];
+pub const MEMBER_NAMES: [&str; 3] = ["iamb-desktop", "iamb-service", "iamb-sync"];
 
 /// The per-user installation directory under the `LocalAppData` known folder on Windows (the
 /// installer's, `apps/desktop/release/tauri.windows.json`).
@@ -105,18 +111,26 @@ pub fn macos_members(own: &Path) -> Option<Vec<Member>> {
         },
         Member {
             exe: helper.join("Contents/MacOS/iamb-service"),
-            bundle: Some(helper),
+            bundle: Some(helper.clone()),
+        },
+        // Not the helper's main executable: the code-signing API names it by its own path.
+        Member {
+            exe: helper.join("Contents/MacOS/iamb-sync"),
+            bundle: None,
         },
     ])
 }
 
-/// The main app bundle around `own`, when `own` is the UI host or the helper of one.
+/// The main app bundle around `own`, when `own` is the UI host, the helper or the sync agent
+/// of one.
 fn macos_root(own: &Path) -> Option<PathBuf> {
     let name = own.file_name()?.to_str()?;
     let dir = own.parent()?;
     let root = match name {
         "iamb-desktop" => strip_suffix_path(dir, "Contents/MacOS")?,
-        "iamb-service" => strip_suffix_path(strip_suffix_path(dir, "Contents/MacOS")?, MAC_HELPER)?,
+        "iamb-service" | "iamb-sync" => {
+            strip_suffix_path(strip_suffix_path(dir, "Contents/MacOS")?, MAC_HELPER)?
+        }
         _ => return None,
     };
     root.extension()
@@ -456,6 +470,15 @@ mod tests {
             }
         );
         assert_eq!(from_ui[1].exe, helper_exe(APP));
+        let agent = helper_exe(APP).with_file_name("iamb-sync");
+        assert_eq!(
+            from_ui[2],
+            Member {
+                exe: agent.clone(),
+                bundle: None,
+            }
+        );
+        assert_eq!(macos_members(&agent).as_ref(), Some(&from_ui));
         assert!(
             macos_members(Path::new(
                 "/Users/ada/Applications/Iamb 2.app/Contents/MacOS/iamb-desktop"
@@ -482,10 +505,22 @@ mod tests {
             Some(dir),
         )
         .expect("installed");
-        assert_eq!(members.len(), 2);
+        assert_eq!(members.len(), 3);
         assert_eq!(
             windows_key(&members[0].exe),
             r"c:\users\ada\appdata\local\iamb\iamb-desktop.exe"
+        );
+        assert_eq!(
+            windows_key(&members[2].exe),
+            r"c:\users\ada\appdata\local\iamb\iamb-sync.exe"
+        );
+        // The sync agent finds its installation too (it serves the account endpoint).
+        assert_eq!(
+            windows_members(
+                Path::new(r"\\?\C:\Users\Ada\AppData\Local\Iamb\iamb-sync.exe"),
+                Some(dir),
+            ),
+            Some(members.clone())
         );
         // Canonical against canonical: any ASCII case, either separator, a trailing one.
         assert!(
@@ -500,7 +535,7 @@ mod tests {
             r"C:\Users\Ada\Downloads\iamb-service.exe",
             r"C:\Users\Ada\AppData\Local\Iamb\sub\iamb-service.exe",
             r"C:\Users\Ada\AppData\Local\Iamb\other.exe",
-            r"C:\Users\Ada\AppData\Local\Iamb\iamb-sync.exe",
+            r"C:\Users\Ada\AppData\Local\Iamb\iamb.exe",
         ] {
             assert_eq!(windows_members(Path::new(own), Some(dir)), None, "{own}");
         }
@@ -572,12 +607,13 @@ mod tests {
     }
 
     #[test]
-    fn the_signed_requirement_names_the_team_and_both_bundles() {
+    fn the_signed_requirement_names_the_team_and_the_members() {
         assert_eq!(
             macos_requirement("ABCDE12345").as_deref(),
             Some(
                 "anchor apple generic and certificate leaf[subject.OU] = \"ABCDE12345\" and \
-                 (identifier \"org.iamb.Iamb\" or identifier \"org.iamb.Iamb.Service\")"
+                 (identifier \"org.iamb.Iamb\" or identifier \"org.iamb.Iamb.Service\" or \
+                 identifier \"org.iamb.Iamb.Sync\")"
             )
         );
         assert_eq!(
@@ -696,11 +732,22 @@ mod tests {
                 "/Applications/Iamb.app/Contents/MacOS/iamb-desktop",
             ))
             .expect("installed");
+            // The command-line tool does not ship; the sync agent ships in the helper only.
             for name in ["iamb", "iamb-sync"] {
                 let path = Path::new("/Applications/Iamb.app/Contents/MacOS").join(name);
                 assert_eq!(member_for_code_path(&members, &path), None, "{name}");
             }
-            assert_eq!(members.len(), 2);
+            let helper = Path::new("/Applications/Iamb.app").join(MAC_HELPER);
+            assert_eq!(
+                member_for_code_path(&members, &helper.join("Contents/MacOS/iamb")),
+                None
+            );
+            let agent = helper.join("Contents/MacOS/iamb-sync");
+            assert_eq!(
+                member_for_code_path(&members, &agent).map(|m| m.exe.as_path()),
+                Some(agent.as_path())
+            );
+            assert_eq!(members.len(), 3);
         }
 
         #[test]

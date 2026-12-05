@@ -69,6 +69,12 @@ impl DataDirs {
         EndpointName::new(EndpointKind::Service, self.run())
     }
 
+    /// The sync agent's account endpoint (architecture §6.4).
+    #[must_use]
+    pub fn sync_endpoint(&self) -> EndpointName {
+        EndpointName::new(EndpointKind::Sync, self.run())
+    }
+
     /// `run/desktop.quit`, which this UI host leaves when it ends on purpose (see
     /// [`DataDirs::mark_quit`]).
     #[must_use]

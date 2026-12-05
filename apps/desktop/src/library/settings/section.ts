@@ -19,6 +19,7 @@ export type SectionId =
   | "shortcuts"
   | "apps"
   | "passwords"
+  | "account"
   | "privacy"
   | "about";
 
@@ -29,6 +30,7 @@ export const SECTIONS: { id: SectionId; label: string }[] = [
   { id: "shortcuts", label: "Shortcuts" },
   { id: "apps", label: "Apps" },
   { id: "passwords", label: "Passwords" },
+  { id: "account", label: "Account" },
   { id: "privacy", label: "Privacy" },
   { id: "about", label: "About" },
 ];

@@ -18,13 +18,13 @@ use iamb_core::sync::{
     RowRef, SyncInfo,
 };
 use iamb_ipc::{
-    AttachmentRef, ChangedRows, ConflictPolicy, DiagnosticDetail, ErrorBody, ErrorCode, EventBody,
-    ExcludedEntry, FocusRef, GrantState, HealthReport, Hello, InjectionStatus, PROTOCOL_VERSION,
-    PanelKind, PendingReview, PermissionName, PreviewBlank, PreviewCursor, PreviewPart, Request,
-    RequestBody, Response, ResponseBody, Role, SearchField, SearchHit, Secret, ServiceStatus,
-    ShadowedEntry, SnippetQuery, SnippetSummary, SyncStatus, TagEntry, TemplateAttribute,
-    TemplateErrorInfo, TemplateToken, TransferFormat, UnusedEntry, Welcome, Wire, WireAction,
-    WireAttachment, WireDiagnostic, WireExclusion, WireField,
+    AccountInfo, AccountState, AttachmentRef, ChangedRows, ConflictPolicy, DiagnosticDetail,
+    ErrorBody, ErrorCode, EventBody, ExcludedEntry, FocusRef, GrantState, HealthReport, Hello,
+    InjectionStatus, PROTOCOL_VERSION, PanelKind, PendingReview, PermissionName, PreviewBlank,
+    PreviewCursor, PreviewPart, Request, RequestBody, Response, ResponseBody, Role, SearchField,
+    SearchHit, Secret, ServiceStatus, ShadowedEntry, SnippetQuery, SnippetSummary, SyncStatus,
+    TagEntry, TemplateAttribute, TemplateErrorInfo, TemplateToken, TransferFormat, UnusedEntry,
+    Welcome, Wire, WireAction, WireAttachment, WireDiagnostic, WireExclusion, WireField,
 };
 
 fn id(n: u8) -> Id {
@@ -388,7 +388,23 @@ fn requests() -> Vec<RequestBody> {
                 window: 3,
             }),
         },
+        RequestBody::AccountStatus {},
+        RequestBody::BeginSignIn {
+            email: Secret::new("ana@example.com".to_owned()),
+        },
+        RequestBody::CancelSignIn {},
+        RequestBody::SignOut {},
+        RequestBody::SyncNow {},
     ]
+}
+
+fn account() -> AccountInfo {
+    AccountInfo {
+        state: AccountState::SignedIn,
+        email: Some(Secret::new("ana@example.com".to_owned())),
+        last_sync: Some(Timestamp(1_700_000_000_000)),
+        error: None,
+    }
 }
 
 #[allow(clippy::too_many_lines, reason = "one sample per message")]
@@ -707,6 +723,7 @@ fn responses() -> Vec<ResponseBody> {
                 updated_at: Timestamp(2),
             }],
         },
+        ResponseBody::Account { account: account() },
     ]
 }
 
@@ -743,6 +760,14 @@ fn events() -> Vec<EventBody> {
         EventBody::SettingsChanged {},
         EventBody::OutboxChanged { pending: 2 },
         EventBody::ExpansionFinished {},
+        EventBody::AccountChanged {
+            account: AccountInfo {
+                state: AccountState::SigningIn,
+                email: Some(Secret::new("ana@example.com".to_owned())),
+                last_sync: None,
+                error: Some("rate_limited".to_owned()),
+            },
+        },
     ]
 }
 

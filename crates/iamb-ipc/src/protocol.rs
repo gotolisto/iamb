@@ -71,7 +71,7 @@ impl Role {
     ///
     /// | Role | Groups |
     /// | --- | --- |
-    /// | `ui` | Library, Engine control, Forms, Templates, Diagnostics, Settings |
+    /// | `ui` | Library, Engine control, Forms, Templates, Diagnostics, Settings, Account |
     /// | `cli` | Library, Engine control |
     /// | `sync` | Sync only |
     #[must_use]
@@ -107,11 +107,14 @@ pub enum Group {
     Settings,
     /// The sync agent's messages.
     Sync,
+    /// The account endpoint's messages (§6.4): served by `iamb-sync` to the UI host, never by
+    /// the service.
+    Account,
 }
 
 impl Group {
     /// Every group.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Library,
         Self::EngineControl,
         Self::Forms,
@@ -119,6 +122,7 @@ impl Group {
         Self::Diagnostics,
         Self::Settings,
         Self::Sync,
+        Self::Account,
     ];
 }
 
@@ -375,9 +379,15 @@ mod tests {
     fn roles_call_their_groups_only() {
         use Group::*;
         let table = [
-            (Role::Ui, [true, true, true, true, true, true, false]),
-            (Role::Cli, [true, true, false, false, false, false, false]),
-            (Role::Sync, [false, false, false, false, false, false, true]),
+            (Role::Ui, [true, true, true, true, true, true, false, true]),
+            (
+                Role::Cli,
+                [true, true, false, false, false, false, false, false],
+            ),
+            (
+                Role::Sync,
+                [false, false, false, false, false, false, true, false],
+            ),
         ];
         for (role, allowed) in table {
             for (group, ok) in Group::ALL.into_iter().zip(allowed) {

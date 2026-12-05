@@ -82,6 +82,12 @@ pub const COMMANDS: &[&str] = &[
     "form_submit",
     "form_cancel",
     "form_abandon",
+    // Settings → Account (`account.rs`, `app/account_commands.rs`; ADR-0020, ADR-0029).
+    "account_status",
+    "account_sign_in",
+    "account_cancel_sign_in",
+    "account_sign_out",
+    "account_sync_now",
     // Settings and diagnostics (`app/settings_commands.rs`, task 3.9).
     "settings_get",
     "settings_put",
@@ -423,7 +429,9 @@ pub fn forward(event: &EventBody) -> Forward {
         EventBody::DiagnosticAdded { entry } => Forward::Ui(diagnostic(entry)),
         EventBody::SettingsChanged {} => Forward::Ui(UiEvent::SettingsChanged {}),
         EventBody::ExpansionFinished {} => Forward::Ui(UiEvent::ExpansionFinished {}),
-        EventBody::OutboxChanged { .. } => Forward::Ignore,
+        // The sync group's event is not the UI's; the account endpoint's comes from `iamb-sync`
+        // on a connection of its own, never from the service.
+        EventBody::OutboxChanged { .. } | EventBody::AccountChanged { .. } => Forward::Ignore,
     }
 }
 

@@ -1,0 +1,7 @@
+{
+  "body": {
+    "type": "cancel_sign_in"
+  },
+  "id": 70,
+  "kind": "request"
+}

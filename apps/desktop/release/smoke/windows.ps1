@@ -41,6 +41,7 @@ $installDir = Join-Path $env:LOCALAPPDATA 'Iamb'
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Iamb'
 $desktop = Join-Path $installDir 'iamb-desktop.exe'
 $service = Join-Path $installDir 'iamb-service.exe'
+$syncAgent = Join-Path $installDir 'iamb-sync.exe'
 $uninstaller = Join-Path $installDir 'uninstall.exe'
 if ($summary) { Add-Content -Path $summary -Value '### Install smoke test: Windows' }
 
@@ -54,7 +55,7 @@ if ($p.ExitCode -ne 0) { Fail "the installer exited with $($p.ExitCode)" }
 Ok "installed $(Split-Path -Leaf $Installer) silently into $installDir"
 
 # What was installed.
-foreach ($f in @($desktop, $service, $uninstaller)) {
+foreach ($f in @($desktop, $service, $syncAgent, $uninstaller)) {
   if (-not (Test-Path $f)) { Fail "$f is missing" }
 }
 if (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Iamb') {

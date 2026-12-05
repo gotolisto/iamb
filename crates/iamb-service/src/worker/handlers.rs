@@ -489,6 +489,15 @@ pub(crate) fn handle(shared: &Arc<Shared>, _role: Role, body: RequestBody) -> An
         RequestBody::AttachmentAvailable { .. } | RequestBody::MissingAttachments {} => {
             Err(not_implemented("attachment files"))
         }
+        // ---- Account: served by `iamb-sync` on its own endpoint (§6.4), never here ----------
+        RequestBody::AccountStatus {}
+        | RequestBody::BeginSignIn { .. }
+        | RequestBody::CancelSignIn {}
+        | RequestBody::SignOut {}
+        | RequestBody::SyncNow {} => Err(err(
+            ErrorCode::Invalid,
+            "the account is served by iamb-sync on the account endpoint",
+        )),
         _ => Err(not_implemented("sync")),
     }
 }

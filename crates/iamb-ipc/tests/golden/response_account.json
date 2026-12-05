@@ -1,0 +1,12 @@
+{
+  "id": 34,
+  "kind": "response",
+  "result": {
+    "account": {
+      "email": "ana@example.com",
+      "last_sync": 1700000000000,
+      "state": "signed_in"
+    },
+    "type": "account"
+  }
+}
