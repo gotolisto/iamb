@@ -82,6 +82,12 @@ pub const COMMANDS: &[&str] = &[
     "form_submit",
     "form_cancel",
     "form_abandon",
+    // Settings → Account (`account.rs`, `app/account_commands.rs`; ADR-0020, ADR-0029).
+    "account_status",
+    "account_sign_in",
+    "account_cancel_sign_in",
+    "account_sign_out",
+    "account_sync_now",
     // Settings and diagnostics (`app/settings_commands.rs`, task 3.9).
     "settings_get",
     "settings_put",

@@ -53,7 +53,7 @@ describe("commands", () => {
     // library/api.test.ts; the template editor's from library/template/api.test.ts; the form
     // panel's from form/api.test.ts; Settings and the log's from library/settings/api.test.ts; the onboarding window's from
     // onboarding/api.test.ts; the palette's from palette/api.test.ts; the notice's from
-    // notice/notice.test.tsx).
+    // notice/notice.test.tsx; the account's from library/settings/AccountSection.test.tsx).
     expect(new Set(calls.map((c) => c.command))).toEqual(
       new Set(
         COMMANDS.filter(
@@ -65,7 +65,8 @@ describe("commands", () => {
             !c.startsWith("diagnostics_") &&
             !c.startsWith("onboarding_") &&
             !c.startsWith("palette_") &&
-            !c.startsWith("notice_"),
+            !c.startsWith("notice_") &&
+            !c.startsWith("account_"),
         ),
       ),
     );

@@ -21,6 +21,7 @@
 //! - [`menu`]: what the tray or menu-bar menu and its icon show, independent of Tauri.
 //! - [`timing`]: the cold-open measurement.
 
+pub mod account;
 pub mod app;
 pub mod bridge;
 pub mod check;

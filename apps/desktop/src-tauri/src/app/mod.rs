@@ -8,6 +8,7 @@
 //! end the app: only "Quit Iamb" (or the session ending) does, and the quit stops the service
 //! too (`onboarding_commands::quit`).
 
+mod account_commands;
 mod commands;
 mod form_panel;
 mod library_commands;
@@ -55,6 +56,8 @@ pub struct Options {
 pub struct Ui {
     /// The bridge to the service.
     pub bridge: Bridge,
+    /// The link to the sync agent's account endpoint (Settings → Account).
+    pub account: crate::account::Account,
     /// The cold-open timer of the library window.
     pub timer: OpenTimer,
     /// The fill-in form's flow (`crate::form`, `form_panel`).
@@ -95,6 +98,17 @@ fn notify_request(app: &AppHandle) -> crate::form::OnRequest {
             ui.notices.expect(asked, snippet);
         }
     })
+}
+
+/// Sends the account's changes to the front end.
+struct AccountEvents {
+    app: AppHandle,
+}
+
+impl crate::account::AccountSink for AccountEvents {
+    fn changed(&self, view: &crate::account::AccountView) {
+        let _ = self.app.emit(crate::account::ACCOUNT_EVENT, view);
+    }
 }
 
 /// Sends the bridge's reports to the tray and the front end.
@@ -173,8 +187,18 @@ fn setup(
         options.measure_palette_runs.is_some(),
         log,
     )?;
+    let account = crate::account::Account::start(
+        iamb_ipc::native_endpoint(),
+        dirs.sync_endpoint(),
+        iamb_platform::PeerPolicy::for_build(),
+        Arc::new(AccountEvents {
+            app: handle.clone(),
+        }),
+        Arc::clone(log),
+    )?;
     let ui = Arc::new(Ui {
         bridge,
+        account,
         timer: OpenTimer::default(),
         form,
         palette,
@@ -239,6 +263,10 @@ fn ends_on_purpose(requested: Option<i32>) -> bool {
 /// # Errors
 ///
 /// When the application cannot be built (no display, a broken configuration).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the command list and the event loop in one place"
+)]
 pub fn run(dirs: DataDirs, options: &Options, log: &Arc<Logger>) -> tauri::Result<i32> {
     let marker_dirs = dirs.clone();
     let setup_log = Arc::clone(log);
@@ -275,6 +303,11 @@ pub fn run(dirs: DataDirs, options: &Options, log: &Arc<Logger>) -> tauri::Resul
             template_commands::template_add_attachment,
             template_commands::template_try_form,
             template_commands::template_open_link,
+            account_commands::account_status,
+            account_commands::account_sign_in,
+            account_commands::account_cancel_sign_in,
+            account_commands::account_sign_out,
+            account_commands::account_sync_now,
             settings_commands::settings_get,
             settings_commands::settings_put,
             settings_commands::settings_list_exclusions,
