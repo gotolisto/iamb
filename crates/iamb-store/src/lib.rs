@@ -28,6 +28,7 @@ mod error;
 pub mod health;
 pub mod migrations;
 mod ops;
+pub mod personal;
 pub mod sync;
 pub mod transfer;
 

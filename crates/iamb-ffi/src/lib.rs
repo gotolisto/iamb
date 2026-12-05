@@ -32,6 +32,7 @@
 //! # Ok::<(), iamb_ffi::FfiError>(())
 //! ```
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use iamb_core::datetime::LocalDateTime;
@@ -39,6 +40,10 @@ use iamb_core::engine::{
     Action, AppId, BoundaryKind, Engine, EngineSettings, Environment, Event, SecureState, Snapshot,
 };
 use iamb_core::model::{Abbreviation, Id, Snippet, SyncMeta, Timestamp};
+
+mod library;
+
+pub use library::{ImportFormat, ImportResult, LibrarySnippet, SnippetLibrary};
 
 uniffi::setup_scaffolding!();
 
@@ -95,6 +100,10 @@ pub enum ImeBoundary {
 pub enum FfiError {
     /// An abbreviation is empty or not allowed.
     BadAbbreviation(String),
+    /// The library could not be opened, read or written (the message says why).
+    Library(String),
+    /// A library file could not be imported; nothing was written (the message says why).
+    Import(String),
 }
 
 impl std::error::Error for FfiError {}
@@ -103,6 +112,8 @@ impl std::fmt::Display for FfiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::BadAbbreviation(a) => write!(f, "bad abbreviation: {a}"),
+            Self::Library(m) => write!(f, "library: {m}"),
+            Self::Import(m) => write!(f, "import: {m}"),
         }
     }
 }
@@ -120,7 +131,7 @@ impl Environment for Clock {
     }
 }
 
-/// What the wrapper keeps about one snippet, by its position in the list (its made-up id).
+/// What the wrapper keeps about one snippet, by its id.
 struct Known {
     abbreviation: String,
     word_start: bool,
@@ -130,7 +141,7 @@ struct State {
     engine: Engine,
     clock: Clock,
     seq: u64,
-    known: Vec<Known>,
+    known: HashMap<Id, Known>,
 }
 
 /// The engine, for one keyboard.
@@ -146,9 +157,8 @@ fn id_of(index: usize) -> Id {
     Id::from_bytes(bytes)
 }
 
-fn snapshot_of(snippets: &[SnippetDef]) -> Result<(Snapshot, Vec<Known>), FfiError> {
+fn snapshot_of(snippets: &[SnippetDef]) -> Result<(Snapshot, HashMap<Id, Known>), FfiError> {
     let mut built = Vec::with_capacity(snippets.len());
-    let mut known = Vec::with_capacity(snippets.len());
     for (i, def) in snippets.iter().enumerate() {
         let abbreviation = Abbreviation::new(def.abbreviation.as_str())
             .map_err(|_| FfiError::BadAbbreviation(def.abbreviation.clone()))?;
@@ -160,13 +170,26 @@ fn snapshot_of(snippets: &[SnippetDef]) -> Result<(Snapshot, Vec<Known>), FfiErr
             def.body.as_str(),
             None,
         );
-        known.push(Known {
-            abbreviation: snippet.abbreviation.as_str().to_owned(),
-            word_start: snippet.word_start,
-        });
         built.push(snippet);
     }
-    Ok((Snapshot::build(built, EngineSettings::default()), known))
+    Ok(built_from(built, EngineSettings::default()))
+}
+
+/// The snapshot of `snippets` (in precedence order) and what the wrapper keeps about each.
+fn built_from(snippets: Vec<Snippet>, settings: EngineSettings) -> (Snapshot, HashMap<Id, Known>) {
+    let known = snippets
+        .iter()
+        .map(|s| {
+            (
+                s.meta.id,
+                Known {
+                    abbreviation: s.abbreviation.as_str().to_owned(),
+                    word_start: s.word_start,
+                },
+            )
+        })
+        .collect();
+    (Snapshot::build(snippets, settings), known)
 }
 
 impl State {
@@ -179,13 +202,7 @@ impl State {
             Action::Expanded { snippet, .. } => Some(*snippet),
             _ => None,
         });
-        let known = snippet.and_then(|id| {
-            self.known
-                .iter()
-                .enumerate()
-                .find(|(i, _)| id_of(*i) == id)
-                .map(|(_, k)| k)
-        });
+        let known = snippet.and_then(|id| self.known.get(&id));
         let mut out = Vec::new();
         let mut done = Vec::new();
         for action in actions {
@@ -242,21 +259,30 @@ impl ImeEngine {
     ///
     /// # Errors
     /// An abbreviation the model does not allow.
-    ///
-    /// # Panics
-    /// Never: the start date it sets is a valid date.
     #[uniffi::constructor]
     pub fn new(snippets: Vec<SnippetDef>) -> Result<Arc<Self>, FfiError> {
-        let epoch = LocalDateTime::new(1970, 1, 1, 0, 0, 0).expect("valid date");
-        let (snapshot, known) = snapshot_of(&snippets)?;
-        Ok(Arc::new(Self {
-            state: Mutex::new(State {
-                engine: Engine::new(snapshot),
-                clock: Clock { now: epoch },
-                seq: 0,
-                known,
-            }),
-        }))
+        Ok(Self::over(snapshot_of(&snippets)?))
+    }
+
+    /// Builds an engine over the library's personal snippets, with its date, time and delimiter
+    /// settings. The engine starts suspended, as with [`Self::new`].
+    ///
+    /// # Errors
+    /// The library could not be opened or read.
+    #[uniffi::constructor]
+    pub fn from_library(library: Arc<SnippetLibrary>) -> Result<Arc<Self>, FfiError> {
+        let (snippets, settings) = library.reference_set()?;
+        Ok(Self::over(built_from(snippets, settings)))
+    }
+
+    /// Reads the library again (after an import, an edit or a sync). Typing in progress is kept.
+    ///
+    /// # Errors
+    /// The library could not be opened or read; the engine keeps its snippets.
+    pub fn reload(&self, library: Arc<SnippetLibrary>) -> Result<(), FfiError> {
+        let (snippets, settings) = library.reference_set()?;
+        self.replace(built_from(snippets, settings));
+        Ok(())
     }
 
     /// Replaces the snippets (after an edit or a sync). Typing in progress is kept.
@@ -264,14 +290,9 @@ impl ImeEngine {
     /// # Errors
     /// An abbreviation the model does not allow.
     pub fn set_snippets(&self, snippets: Vec<SnippetDef>) -> Result<(), FfiError> {
-        let (snapshot, known) = snapshot_of(&snippets)?;
-        let mut s = self.lock();
-        let State { engine, clock, .. } = &mut *s;
-        engine.handle(Event::SnapshotChanged(snapshot), clock);
-        s.known = known;
+        self.replace(snapshot_of(&snippets)?);
         Ok(())
     }
-
     /// The phone's local time, for `{date}` and `{time}`. Call it at `start_input`.
     pub fn set_local_time(&self, year: i32, month: u8, day: u8, hour: u8, minute: u8, second: u8) {
         if let Ok(now) = LocalDateTime::new(year, month, day, hour, minute, second) {
@@ -357,6 +378,29 @@ impl ImeEngine {
 }
 
 impl ImeEngine {
+    /// A suspended engine over `built`.
+    ///
+    /// # Panics
+    /// Never: the start date it sets is a valid date.
+    fn over((snapshot, known): (Snapshot, HashMap<Id, Known>)) -> Arc<Self> {
+        let epoch = LocalDateTime::new(1970, 1, 1, 0, 0, 0).expect("valid date");
+        Arc::new(Self {
+            state: Mutex::new(State {
+                engine: Engine::new(snapshot),
+                clock: Clock { now: epoch },
+                seq: 0,
+                known,
+            }),
+        })
+    }
+
+    fn replace(&self, (snapshot, known): (Snapshot, HashMap<Id, Known>)) {
+        let mut s = self.lock();
+        let State { engine, clock, .. } = &mut *s;
+        engine.handle(Event::SnapshotChanged(snapshot), clock);
+        s.known = known;
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         // A panic in one call must not brick the keyboard.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)

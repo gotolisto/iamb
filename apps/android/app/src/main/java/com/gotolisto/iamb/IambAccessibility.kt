@@ -26,6 +26,7 @@ import uniffi.iamb_ffi.ImeEngine
 class IambAccessibility : AccessibilityService() {
 
     private var engine: ImeEngine? = null
+    private var stopListening: (() -> Unit)? = null
 
     /** The text the service just set, so the event it causes is not taken for typing. Cleared by that event. */
     private var ownEdit: String? = null
@@ -33,15 +34,17 @@ class IambAccessibility : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        engine = try {
-            Expansion.newEngine()
-        } catch (t: Throwable) {
-            Log.e(TAG, "the engine did not load; snippets are off", t)
-            null
+        Library.engine(this) { built ->
+            engine?.close()
+            engine = built
         }
+        // After an import, an edit or a sync, the engine reads the library again.
+        stopListening = Library.onChange { engine?.let { Library.reload(this, it) } }
     }
 
     override fun onDestroy() {
+        stopListening?.invoke()
+        stopListening = null
         engine?.close()
         engine = null
         super.onDestroy()

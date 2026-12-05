@@ -1889,7 +1889,10 @@ dependencies = [
 name = "iamb-ffi"
 version = "0.0.0"
 dependencies = [
+ "getrandom 0.4.3",
  "iamb-core",
+ "iamb-store",
+ "tempfile",
  "uniffi",
 ]
 

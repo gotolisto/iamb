@@ -15,7 +15,7 @@ jna="$work/jna-5.17.0.jar"
 
 src="$here/app/src/main/java"
 kotlinc -nowarn -jvm-target 17 -cp "$jna" -d "$work/classes.jar" \
-  "$src/uniffi" "$src/com/gotolisto/iamb/Expansion.kt" "$src/com/gotolisto/iamb/Snippets.kt" \
+  "$src/uniffi" "$src/com/gotolisto/iamb/Expansion.kt" "$src/com/gotolisto/iamb/Examples.kt" \
   "$here/checks/ExpansionCheck.kt"
 
 case "$(uname -s)" in

@@ -1,6 +1,6 @@
 [package]
 name = "iamb-ffi"
-description = "Bindings of the pure engine for Android (and later iOS): the keyboard's expansion hook."
+description = "Bindings of the engine and the library for Android (and later iOS): what the keyboard's process loads."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -23,8 +23,16 @@ path = "src/bin/uniffi-bindgen.rs"
 required-features = ["cli"]
 
 [dependencies]
+# getrandom: the random part of new ids (already in the lock file through iamb-sync).
+getrandom = "0.4.3"
 iamb-core = { path = "../iamb-core" }
+# The phone's library (ADR-0036 point 3). No networking crate: CI checks this crate's tree against
+# ADR-0008's deny list, because the keyboard's process loads it.
+iamb-store = { path = "../iamb-store" }
 uniffi = "0.33.0"
+
+[dev-dependencies]
+tempfile = "3.27.0"
 
 # The generated bindings contain `unsafe`, which the workspace forbids outside the platform
 # crates. This crate keeps the workspace lints with `unsafe` allowed and documented, exactly as
