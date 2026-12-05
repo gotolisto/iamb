@@ -16,6 +16,13 @@ Status: accepted (approved by the owner on 2026-12-05, who chose push so that a 
 9. **Editing.** The app gets the library screen (folders, snippets, search) and a snippet editor that adds, changes and deletes, plus Settings → Account with the desktop's words. Edits go through `iamb-store`, which queues them for sync as on the desktop. Usage counts, settings and approvals stay on the phone (ADR-0029).
 10. **What the user is told.** The app gains `INTERNET`. The privacy page, the Accessibility disclosure of ADR-0035 point 8 and the Play declaration say: the app can reach the network for sync after you sign in; the keyboard and the Accessibility service run in a process with no network code; nothing they read is sent; to wake the phone, Iamb's server sends an empty message through Google's push service, so Google learns when the phone is told to sync, but nothing about the snippets. Signed out, the app makes no connection and registers no push token.
 
+**Clarifications (2026-12-05, while building it).**
+- The 15-minute round and the round after a local edit are JobScheduler jobs, not WorkManager: the app has no AndroidX, and two jobs need nothing more. The periodic job is persisted across restarts and is scheduled exactly while the phone is signed in.
+- The order of building: sign-in, tokens and rounds (on an edit, every 15 minutes, and "Sync now") come first; the live channel while a screen is open and the push come with the server's push migration.
+- The sign-in's private files hold the PKCE verifier and the address the link went to, for the 15 minutes of point 7; the account screen shows that address while it waits.
+- A library made on the phone before signing in joins the account at the first round, as on a computer (sync design D9; the store's adoption now runs at the agent's first `SetAccount`).
+- The keyboard's process and `:sync` tell each other "the library changed" with an empty broadcast limited to the app's own package.
+
 **Consequences.**
 - The keyboard and Accessibility service keep ADR-0035's promise ("nothing they read leaves the phone"), guaranteed by the build and by a test, not by the OS. Java code in the main process could still open a socket. The rule that it does not is enforced by review.
 - A desktop change reaches a phone whose app is closed within seconds while the phone is awake. Android can hold data messages during deep sleep (Doze) and may lower the priority of an app whose high-priority messages never show a notification; then the change arrives at the next maintenance window or the 15-minute round. Phones without Google Play services get the 15-minute round only.

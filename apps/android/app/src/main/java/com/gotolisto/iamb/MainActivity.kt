@@ -127,6 +127,20 @@ class MainActivity : Activity() {
             13f, color = muted,
         ))
 
+        // ---- sync ----
+        column.addView(heading("Sync"))
+        column.addView(text(
+            "Sign in to have the same snippets on your computers and on this phone. Changes on either side arrive " +
+                "on the other.",
+            15f,
+        ))
+        column.addView(Button(this).apply {
+            text = "Account…"
+            isAllCaps = false
+            // By name: the account screen runs in the sync process, and this one never loads its code.
+            setOnClickListener { startActivity(Intent().setClassName(packageName, "com.gotolisto.iamb.sync.AccountActivity")) }
+        }, wrap())
+
         // ---- other ways ----
         column.addView(heading("Other ways"))
         column.addView(text(
@@ -143,7 +157,8 @@ class MainActivity : Activity() {
         }
 
         column.addView(text(
-            "Everything stays on this phone: the app has no internet access.",
+            "The keyboard and the Accessibility service have no network code. Only sync, after you sign in, " +
+                "uses the network, in a separate part of the app.",
             13f, color = muted,
         ).apply { setPadding(0, dp(16f), 0, 0) })
 
@@ -271,7 +286,7 @@ class MainActivity : Activity() {
                 examplesButton.isEnabled = true
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             }
-            Library.changed(this)
+            Library.edited(this)
         }
     }
 
@@ -332,7 +347,7 @@ class MainActivity : Activity() {
                 "Iamb uses it only to swap an abbreviation for its snippet:\n" +
                 "•  It looks only at the text box you are typing in, and only at the word before the cursor.\n" +
                 "•  It never reads password boxes or anything else on screen.\n" +
-                "•  It keeps nothing and has no internet access.",
+                "•  It keeps nothing and sends nothing: it runs apart from sync, with no network code.",
             14f,
         ))
         parentMargin(box, dp(10f))

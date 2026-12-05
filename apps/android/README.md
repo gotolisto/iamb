@@ -10,20 +10,49 @@ Snippets on Android with the same Rust engine as the desktop app, in three ways 
 3. **The Iamb keyboard** (`IambIme`), for people who prefer it: QWERTY with shift and caps lock, numbers and
    symbols, a key to switch keyboards. The Accessibility service pauses while it is the active keyboard.
 
-This is the **test build**: no sync and no network yet (ADR-0036 plans both).
+This is the **test build**. It can sign in to sync (ADR-0036); the keyboard, the Accessibility service and the
+text menu run in a process with no network code.
 
 ## The library
 
 The snippets live in `library.db` (`iamb-store`, the desktop's store) in the app's no-backup files. The phone
 gets them by importing the library file exported on a computer (JSON, or a CSV of snippets), or, while the
-library is empty, by adding four examples (`Examples.kt`) that become ordinary snippets. Sync replaces the
-import later.
+library is empty, by adding four examples (`Examples.kt`) that become ordinary snippets, or by signing in to
+sync (below).
 
 `SnippetLibrary` (`crates/iamb-ffi/src/library.rs`) opens the database for one call and closes it, under
 `run/store.lock`, waiting up to 3 seconds (ADR-0036 point 3). The engine is built from the personal profile's
 snippets in the desktop's order (`iamb_store::personal`), with the library's date, time and delimiter settings.
 In the app, `Library.kt` does every database call on one background thread and, after a change, tells the
 keyboard, the Accessibility service and the screen to read the library again (`ImeEngine.reload`).
+
+## Sync (ADR-0036)
+
+Two processes. The main process runs the app screen, the Accessibility service, the keyboard and the text menu,
+and loads only `libiamb_ffi.so` (no networking crate: `crates/iamb-service/tests/no_network.rs`). The `:sync`
+process runs sign-in and sync rounds and loads `libiamb_sync_ffi.so` (`crates/iamb-sync-ffi`, over the
+`iamb-sync` library). Everything in `java/com/gotolisto/iamb/sync/` except `SyncRequests.kt` is `:sync` code:
+
+- `AccountActivity`: Settings → Account with the desktop's words (sign in with an emailed link, last synced,
+  Sync now, Sign out). The link comes back to `com.gotolisto.iamb:/sign-in`, which opens this screen; the PKCE
+  verifier waits in `:sync`'s private files for the link's 15 minutes.
+- `KeystoreVault`: the tokens, encrypted with an AES-GCM key in Android Keystore.
+- `SyncJob`: a JobScheduler round 3 seconds after a change on the phone, and every 15 minutes while signed in
+  and online.
+- `SyncProcess`: the agent; it refuses to load the sync library outside `:sync`.
+
+`SyncRequests.kt` is what both processes share, with Android's APIs only: asking for a round, and an empty
+broadcast (to this app only) saying the library changed, after which the keyboard and the Accessibility service
+read it again. A round opens the library for each of the agent's calls, so the keyboard never waits for the
+network. `check-sync-split.sh` (in CI) checks that no main-process file touches the sync library and that the
+manifest puts every `.sync.` component, and only those, in `:sync`.
+
+The build gets the project from the repository variables `IAMB_PROJECT_URL` and `IAMB_PROJECT_KEY` (as the
+desktop installers). Without them the Account screen says sync is not set up. The project must allow
+`com.gotolisto.iamb:/sign-in` as a redirect URL (Supabase: Authentication, URL Configuration).
+
+Not yet: the live channel while the app is open, and the push that wakes a closed app (ADR-0036 points 4 to 6).
+Until then a change from a computer arrives within 15 minutes, or at once with **Sync now**.
 
 ## The Accessibility service (ADR-0035)
 
@@ -69,20 +98,26 @@ If the engine fails to load or a call fails, the keyboard keeps typing and its t
 - `cargo test -p iamb-ffi`: 16 unit tests and 1 doc test pass (expansion at the delimiter, several expansions in
   one field, the expected text, Backspace back to a word start, nothing in a password field, nothing before `start_input`, backspace, `{cursor}`,
   `{date}`, replacing snippets).
-- The **Android** workflow builds the debug APK on a clean runner: the engine for `arm64-v8a`, `armeabi-v7a` and
-  `x86_64` (cargo-ndk), the generated Kotlin, the keyboard and app screen compile, and `libiamb_ffi.so` and JNA's
-  `libjnidispatch.so` are packaged.
+- `cargo test -p iamb-sync-ffi`: sign-in with a link that comes back to the app, the token vault, sign-out
+  without an answer from the service, the library released after each call, and a round against the model of
+  the server that carries snippets from the phone to a computer and back (with a library made before signing
+  in).
+- The **Android** workflow builds the debug APK on a clean runner: both libraries for `arm64-v8a`,
+  `armeabi-v7a` and `x86_64` (cargo-ndk), the generated Kotlin, the app compiles, the sync split is checked,
+  and `libiamb_ffi.so`, `libiamb_sync_ffi.so` and JNA's `libjnidispatch.so` are packaged.
 
 ## What is not verified
 
 The keyboard was tested on a Samsung phone (owner, 2026-12-03): it installs, turns on, and expands repeatedly in a
 field. The Accessibility service and the text menu have not run on a phone yet: turning the service on, its
-edits in real apps (with Gboard and Samsung Keyboard), and the text menu entry are unchecked.
+edits in real apps (with Gboard and Samsung Keyboard), and the text menu entry are unchecked. Sync has not
+run on a phone either: the sign-in link opening the app, the Keystore vault, and rounds against the real
+server are unchecked.
 
 ## Get the app without Android Studio (CI build)
 
 The **Android** workflow (`.github/workflows/android.yml`) builds a debug APK on every pull request that
-touches `apps/android`, `crates/iamb-ffi` or `crates/iamb-core`, and on demand (Actions, Android, Run workflow).
+touches `apps/android` or the crates the app is built from, and on demand (Actions, Android, Run workflow).
 
 1. Open the run on GitHub, scroll to **Artifacts** and download **iamb-android-debug-apk** (GitHub asks you to
    be signed in). It is a zip with one `.apk` inside.
@@ -116,9 +151,8 @@ once. A Play Store release needs its own secret key, kept out of the repository.
 ## Decisions
 
 1. **`unsafe`**: decided. ADR-0034 (accepted) lets `iamb-ffi` allow documented `unsafe`.
-2. **Network.** The manifest has no `INTERNET` permission. Sync needs it, and Android applies permissions to
-   the whole app, so the keyboard and the Accessibility service would then be able to reach the network. The owner chose one app; the
-   privacy page must say what that means (ADR-0008's guarantee cannot be machine-checked per process).
+2. **Network**: decided. ADR-0036 (accepted): the app has `INTERNET`, and only the `:sync` process has
+   network code; the keyboard's process never loads it (checked by the build, not by the OS).
 3. **`panic = "abort"`** is set for release builds of the workspace. A bug in the engine would kill the
    keyboard process instead of unwinding, so the keyboard's "snippets are off" fallback cannot catch it.
    Probably right for a keyboard (Android restarts it), but decide.

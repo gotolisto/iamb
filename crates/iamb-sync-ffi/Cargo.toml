@@ -1,0 +1,57 @@
+[package]
+name = "iamb-sync-ffi"
+description = "Bindings of sync for Android: what the app's sync process loads, and nothing else does (ADR-0036)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+# cdylib: the .so the sync process loads. lib: for `cargo test`.
+crate-type = ["cdylib", "lib"]
+
+[features]
+# Builds the `uniffi-bindgen` tool that writes the Kotlin bindings (see apps/android/README.md).
+cli = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[dependencies]
+iamb-core = { path = "../iamb-core" }
+# The status type of the `Device` trait (already in the tree through iamb-sync).
+iamb-ipc = { path = "../iamb-ipc" }
+# The phone's library, opened for one call of the sync agent at a time (ADR-0036 point 3).
+iamb-store = { path = "../iamb-store" }
+# The sync agent's library with its device over a store in process (`model`): sign-in, tokens,
+# rounds. The keyboard's process never loads this crate (ADR-0036 point 2).
+iamb-sync = { path = "../iamb-sync", features = ["model"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+uniffi = "0.33.0"
+# Only to name the HTTP agent `iamb-sync` builds (same version and features as there).
+ureq = { version = "3.5.2", default-features = false, features = ["rustls-no-provider"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+# The generated bindings contain `unsafe`, which the workspace forbids outside the platform
+# crates. This crate keeps the workspace lints with `unsafe` allowed, as `iamb-ffi` does
+# (ADR-0034); `crates/iamb-platform/tests/lints.rs` checks that.
+[lints.rust]
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+undocumented_unsafe_blocks = "deny"
