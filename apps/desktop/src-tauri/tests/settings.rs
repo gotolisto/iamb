@@ -169,7 +169,7 @@ fn persists_ui_crash_reports() {
 }
 
 /// The keys the service's own source reads: `map.get("…")` and `settings.get("…")` of the
-/// engine's settings and the worker's start, the worker's `HOTKEY_SETTINGS` table, and the `…_KEY`
+/// engine's settings (in the store crate) and the worker's start, the worker's `HOTKEY_SETTINGS` table, and the `…_KEY`
 /// constant of the platform crate.
 fn keys_the_service_reads() -> BTreeSet<String> {
     let root = app_dir().join("../../..");
@@ -189,6 +189,8 @@ fn keys_the_service_reads() -> BTreeSet<String> {
     for file in [
         "crates/iamb-service/src/library.rs",
         "crates/iamb-service/src/worker/mod.rs",
+        // The engine's settings, shared with the phone (`iamb_store::personal`, ADR-0036).
+        "crates/iamb-store/src/personal.rs",
     ] {
         let text = read(&root.join(file));
         take(&text, "map.get(\"", "\")");
