@@ -54,7 +54,10 @@ object SyncProcess {
         )
         agent = created
         // The rounds every 15 minutes run exactly while signed in (a reinstall or a cleared job list loses them).
-        SyncRequests.periodic(app, created.status().signedIn)
+        val signedIn = created.status().signedIn
+        SyncRequests.periodic(app, signedIn)
+        // The push token, if this one has not been sent lately (ADR-0036 point 5).
+        if (signedIn) Push.register(app)
         return created
     }
 
@@ -74,6 +77,7 @@ object SyncProcess {
         } catch (e: SyncException.SessionEnded) {
             // The library set aside what came from others' folders (D14).
             SyncRequests.periodic(app, false)
+            Push.forget(app)
             SyncRequests.libraryChanged(app)
             false
         } catch (e: SyncException.NotConfigured) {

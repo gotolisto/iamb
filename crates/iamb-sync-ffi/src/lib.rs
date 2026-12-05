@@ -5,7 +5,9 @@
 //! [`SyncAgent`] signs in with an emailed link that comes back to `com.gotolisto.iamb:/sign-in`
 //! (point 7), keeps the tokens through the app's [`TokenVault`] (point 8, Android Keystore), and
 //! runs sync rounds against the library through `iamb-sync`'s agent, opening the store for each of
-//! the agent's calls (point 3). Kotlin decides when a round runs (point 4).
+//! the agent's calls (point 3). Kotlin decides when a round runs (point 4): when a push wakes the
+//! phone ([`SyncAgent::set_push_token`], point 5), while a screen of the app is open and the live
+//! channel says something changed ([`LiveLink`]), after a change on the phone, and every 15 minutes.
 //!
 //! Nothing here logs a token, a code, a verifier, an address or a snippet.
 
@@ -18,9 +20,13 @@ use iamb_sync::auth::{TokenStore, Tokens};
 use iamb_sync::http::{AuthClient, HttpTransport, Project, Refresh, http_agent};
 use iamb_sync::signin::{self, Pkce, SIGN_IN_WINDOW, SignInError};
 use iamb_sync::{Agent, AgentConfig, CallError, Device as _, RoundError, Stop};
+use serde_json::json;
 
 mod device;
+mod live;
 mod state;
+
+pub use live::{LiveEvent, LiveLink};
 
 use device::PhoneDevice;
 use state::{PendingSignIn, StateDir};
@@ -324,6 +330,14 @@ impl SyncAgent {
     pub fn sign_out(&self) -> Result<AccountStatus, SyncError> {
         let _busy = self.lock();
         let held = self.vault.load().ok().flatten();
+        if let (Some(t), Some(project)) = (held.clone(), self.project.clone()) {
+            // No more pushes to this phone. Without an answer the token stays until Firebase
+            // reports it unregistered (the app deletes it) or the session's end is swept.
+            let _ = self.with_agent(&project, t, |agent| {
+                agent.raw_call("set_push_token", json!({ "token": null }))
+            });
+        }
+        let held = self.vault.load().ok().flatten().or(held);
         let _ = self.vault.clear();
         let _ = self.state.clear_last_round();
         let _ = self.state.set_pending(None);
@@ -370,6 +384,45 @@ impl SyncAgent {
         }
         result
     }
+
+    /// Registers this phone's Firebase Cloud Messaging token with the service, so that a change
+    /// the account can read wakes the phone with an empty message (ADR-0036 point 5); `None`
+    /// removes it. The token goes to the service only, never into a log.
+    ///
+    /// # Errors
+    /// [`SyncError::NotConfigured`], [`SyncError::SignedOut`], [`SyncError::SessionEnded`], and
+    /// a call's failures: [`SyncError::Network`], [`SyncError::RateLimited`],
+    /// [`SyncError::Stopped`] (`invalid`: a token the service does not take), [`SyncError::Failed`].
+    pub fn set_push_token(&self, token: Option<String>) -> Result<(), SyncError> {
+        let _busy = self.lock();
+        let project = self.project.clone().ok_or(SyncError::NotConfigured)?;
+        let tokens = self
+            .vault
+            .load()
+            .ok()
+            .flatten()
+            .ok_or(SyncError::SignedOut)?;
+        let token = token.filter(|t| !t.is_empty());
+        self.with_agent(&project, tokens, |agent| {
+            agent.raw_call("set_push_token", json!({ "token": token }))
+        })
+        .map(|_| ())
+    }
+
+    /// A live link to the account's feed, for while a screen of the app is open: the app calls
+    /// [`LiveLink::next`] in a loop on a thread of its own, and runs a round when it says
+    /// [`LiveEvent::Up`] or [`LiveEvent::Changed`]. Connects at the first `next`.
+    ///
+    /// # Errors
+    /// [`SyncError::NotConfigured`], [`SyncError::SignedOut`], [`SyncError::Failed`] (no roots
+    /// for TLS).
+    pub fn live(self: Arc<Self>) -> Result<Arc<LiveLink>, SyncError> {
+        let project = self.project.clone().ok_or(SyncError::NotConfigured)?;
+        if !self.signed_in() {
+            return Err(SyncError::SignedOut);
+        }
+        Ok(Arc::new(LiveLink::new(self, project)?))
+    }
 }
 
 impl SyncAgent {
@@ -383,6 +436,22 @@ impl SyncAgent {
 
     /// A round, and a second one after renewing the access token if the first was refused it.
     fn round(&self, project: &Project, tokens: Tokens) -> Result<RoundOutcome, SyncError> {
+        self.with_agent(project, tokens, |agent| {
+            agent.sync().map(|r| RoundOutcome {
+                library_changed: r.rows > 0 || r.resynced || r.new_epoch,
+                pushed: r.pushed,
+            })
+        })
+    }
+
+    /// Runs `call` with an agent over the network and the library, and once more after renewing
+    /// the access token if the server no longer took it. A session that ended is set aside (D14).
+    fn with_agent<T>(
+        &self,
+        project: &Project,
+        tokens: Tokens,
+        mut call: impl FnMut(&mut Agent<HttpTransport, PhoneDevice>) -> Result<T, RoundError>,
+    ) -> Result<T, SyncError> {
         let http = http()?;
         let shared = Arc::new(Mutex::new(Some(tokens)));
         for renewed in [false, true] {
@@ -392,13 +461,8 @@ impl SyncAgent {
                 self.agent_config.clone(),
                 Box::new(iamb_sync::new_v7),
             );
-            match agent.sync() {
-                Ok(r) => {
-                    return Ok(RoundOutcome {
-                        library_changed: r.rows > 0 || r.resynced || r.new_epoch,
-                        pushed: r.pushed,
-                    });
-                }
+            match call(&mut agent) {
+                Ok(v) => return Ok(v),
                 Err(RoundError::Unauthorized) if !renewed => {
                     let refresh = shared
                         .lock()
@@ -427,6 +491,31 @@ impl SyncAgent {
             }
         }
         Err(SyncError::SessionEnded)
+    }
+
+    /// Tokens whose access token is good for at least `margin_secs` more, renewed if needed.
+    /// For the live channel, which joins with the access token and has no round to renew it.
+    pub(crate) fn fresh_tokens(&self, margin_secs: i64) -> Result<Tokens, SyncError> {
+        let _busy = self.lock();
+        let project = self.project.clone().ok_or(SyncError::NotConfigured)?;
+        let tokens = self
+            .vault
+            .load()
+            .ok()
+            .flatten()
+            .ok_or(SyncError::SignedOut)?;
+        if tokens.expires_at > now_secs().saturating_add(margin_secs) {
+            return Ok(tokens);
+        }
+        match AuthClient::new(http()?, project).refresh(&tokens.refresh_token, now_secs()) {
+            Refresh::Renewed(t) => {
+                let _ = self.vault.save(&t);
+                Ok(t)
+            }
+            Refresh::Failed(e) => Err(SyncError::Network(short(&e))),
+            // The next round finds the same and sets the library aside.
+            Refresh::Refused => Err(SyncError::SessionEnded),
+        }
     }
 
     fn failed(&self, e: RoundError) -> SyncError {
@@ -483,7 +572,7 @@ pub(crate) fn now_ms() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
-fn now_secs() -> i64 {
+pub(crate) fn now_secs() -> i64 {
     now_ms() / 1_000
 }
 
@@ -531,41 +620,148 @@ mod tests {
 
     /// Answers one HTTP request with `body` and hands back what was asked.
     fn answer_once(body: &'static str) -> (String, std::thread::JoinHandle<String>) {
+        let (url, all) = answer_each(vec![body]);
+        let one = std::thread::spawn(move || all.join().expect("server").concat());
+        (url, one)
+    }
+
+    /// Answers one HTTP request per body, in order, and hands back what was asked.
+    fn answer_each(bodies: Vec<&'static str>) -> (String, std::thread::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}", listener.local_addr().expect("addr"));
         let handle = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("accept");
-            let mut request = Vec::new();
-            let mut buf = [0_u8; 4096];
-            loop {
-                let n = stream.read(&mut buf).expect("read");
-                request.extend_from_slice(&buf[..n]);
-                let text = String::from_utf8_lossy(&request).to_string();
-                if let Some((head, rest)) = text.split_once("\r\n\r\n") {
-                    let length = head
-                        .lines()
-                        .find_map(|l| {
-                            l.to_ascii_lowercase()
-                                .strip_prefix("content-length:")
-                                .map(|v| v.trim().parse::<usize>().unwrap_or(0))
-                        })
-                        .unwrap_or(0);
-                    if rest.len() >= length {
+            let mut asked = Vec::new();
+            for body in bodies {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut request = Vec::new();
+                let mut buf = [0_u8; 4096];
+                loop {
+                    let n = stream.read(&mut buf).expect("read");
+                    request.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&request).to_string();
+                    if let Some((head, rest)) = text.split_once("\r\n\r\n") {
+                        let length = head
+                            .lines()
+                            .find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                            })
+                            .unwrap_or(0);
+                        if rest.len() >= length {
+                            break;
+                        }
+                    }
+                    if n == 0 {
                         break;
                     }
                 }
-                if n == 0 {
-                    break;
-                }
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(reply.as_bytes()).expect("write");
+                asked.push(String::from_utf8_lossy(&request).into_owned());
             }
-            let reply = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            stream.write_all(reply.as_bytes()).expect("write");
-            String::from_utf8_lossy(&request).into_owned()
+            asked
         });
         (url, handle)
+    }
+
+    /// Signs `vault` in with an access token whose payload is `claims` (base64url of JSON).
+    fn signed_in(vault: &MemoryVault, payload: &str) {
+        let tokens = Tokens {
+            access_token: format!("h.{payload}.s"),
+            refresh_token: "r".into(),
+            expires_at: now_secs() + 3_600,
+        };
+        vault.save(serde_json::to_string(&tokens).expect("json"));
+    }
+
+    const HELLO: &str = r#"{"error":null,"protocol":1,"user":"0190a4b2-0000-7000-8000-000000000001",
+        "personal_profile":"0190a4b2-0000-7000-8000-000000000002","epoch":"e1","head":0,"limits":{}}"#;
+
+    /// `{"sub":"0190a4b2-0000-7000-8000-000000000001"}`
+    const SUB: &str = "eyJzdWIiOiIwMTkwYTRiMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEifQ";
+
+    #[test]
+    fn the_push_token_goes_to_the_service_and_nowhere_else() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (url, server) = answer_each(vec![
+            HELLO,
+            r#"{"error":null}"#,
+            HELLO,
+            r#"{"error":"invalid"}"#,
+        ]);
+        let (agent, vault) = agent(dir.path(), &url);
+        assert!(matches!(
+            agent.set_push_token(Some("fcm:one".into())),
+            Err(SyncError::SignedOut)
+        ));
+        signed_in(&vault, SUB);
+        agent
+            .set_push_token(Some("fcm:one".into()))
+            .expect("registered");
+        assert!(
+            agent.set_push_token(Some("fcm two".into())).is_err(),
+            "a token the service refuses"
+        );
+        let asked = server.join().expect("server");
+        assert!(asked[0].contains("/rpc/hello"), "{}", asked[0]);
+        assert!(asked[1].contains("/rpc/set_push_token"), "{}", asked[1]);
+        assert!(asked[1].contains(r#""token":"fcm:one""#), "{}", asked[1]);
+        assert!(
+            asked[1].contains(r#""device":"#),
+            "the call names the device"
+        );
+    }
+
+    #[test]
+    fn the_user_of_a_token_names_the_channel() {
+        assert_eq!(
+            iamb_sync::account::user_of(&format!("h.{SUB}.s")).as_deref(),
+            Some("0190a4b2-0000-7000-8000-000000000001")
+        );
+        assert_eq!(iamb_sync::account::user_of("not a token"), None);
+    }
+
+    #[test]
+    fn the_live_link_stops_without_an_account_and_waits_after_a_drop() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (agent, vault) = agent(dir.path(), "http://127.0.0.1:9");
+        assert!(matches!(
+            Arc::clone(&agent).live(),
+            Err(SyncError::SignedOut)
+        ));
+
+        // A token without a user: nothing to join.
+        signed_in(&vault, "e30");
+        let link = Arc::clone(&agent).live().expect("link");
+        assert_eq!(link.next(10), LiveEvent::Stopped);
+
+        // The channel cannot be opened (the test project is not https): down, then a wait.
+        signed_in(&vault, SUB);
+        let link = Arc::clone(&agent).live().expect("link");
+        assert_eq!(link.next(10), LiveEvent::Down);
+        assert_eq!(link.next(10), LiveEvent::Idle, "waits before trying again");
+
+        // Signed out in the meantime: the link stops at its next attempt.
+        let _ = vault.clear();
+        let mut last = LiveEvent::Idle;
+        for _ in 0..400 {
+            last = link.next(25);
+            if last == LiveEvent::Stopped {
+                break;
+            }
+        }
+        assert_eq!(last, LiveEvent::Stopped);
+
+        let link = Arc::clone(&agent).live();
+        assert!(matches!(link, Err(SyncError::SignedOut)));
+        signed_in(&vault, SUB);
+        let link = Arc::clone(&agent).live().expect("link");
+        link.stop();
+        assert_eq!(link.next(10), LiveEvent::Stopped);
     }
 
     #[test]

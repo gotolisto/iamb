@@ -26,6 +26,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.provider.OpenableColumns
 import android.util.Log
+import com.gotolisto.iamb.sync.SyncRequests
 import java.io.File
 import java.io.IOException
 import uniffi.iamb_ffi.FfiException
@@ -61,6 +62,21 @@ class MainActivity : Activity() {
     private val card get() = if (night) 0xFF26282B.toInt() else 0xFFF1F3F4.toInt()
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).toInt()
+
+    /** Ends holding the live channel (ADR-0036 point 4); see [onStart]. */
+    private var unbindLive: () -> Unit = {}
+
+    /** While this screen shows, the ":sync" process holds the live channel: a change elsewhere shows up here soon. */
+    override fun onStart() {
+        super.onStart()
+        unbindLive = SyncRequests.live(this)
+    }
+
+    override fun onStop() {
+        unbindLive()
+        unbindLive = {}
+        super.onStop()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
