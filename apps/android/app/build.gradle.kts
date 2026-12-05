@@ -125,7 +125,7 @@ androidComponents {
     onVariants { variant ->
         val task = project.tasks.register<SyncProcessManifest>("${variant.name}SyncProcessManifest")
         variant.artifacts.use(task)
-            .wiringForTransform(SyncProcessManifest::mergedManifest, SyncProcessManifest::updatedManifest)
+            .wiredWithFiles(SyncProcessManifest::mergedManifest, SyncProcessManifest::updatedManifest)
             .toTransform(SingleArtifact.MERGED_MANIFEST)
     }
 }
