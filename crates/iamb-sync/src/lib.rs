@@ -15,6 +15,7 @@
 //! | [`http`] | The transport over HTTPS to the REST interface (`ureq`, `rustls`) |
 //! | [`realtime`] | The live channel over the realtime WebSocket (`tungstenite`, `rustls`) |
 //! | [`auth`] | Tokens: the platform's secret store behind [`auth::TokenStore`], and their refresh |
+//! | [`signin`] | Signing in: the email link, PKCE and the loopback address (ADR-0020) |
 //! | `model` | A model of the server's rules (feature `model`), for the scenario replay and the two-device simulation |
 //!
 //! Nothing here logs a token or a row's content: logs carry message names, counts, durations and
@@ -29,6 +30,7 @@ pub mod http;
 pub mod model;
 pub mod realtime;
 pub mod schedule;
+pub mod signin;
 
 pub use agent::{Agent, AgentConfig, RoundError, RoundReport, Stop};
 pub use api::{CallError, Failure, Refusal, Transport};

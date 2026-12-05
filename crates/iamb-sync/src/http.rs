@@ -1,6 +1,7 @@
 //! The transport over HTTPS (§6.1): `POST <project>/rest/v1/rpc/<function>` with the `api` schema
-//! selected, the project's public key and the account's access token; and the two calls of the
-//! authentication service the agent makes (renewing the access token, signing out).
+//! selected, the project's public key and the account's access token; and the calls of the
+//! authentication service the agent makes (asking for a sign-in link, trading its code for a
+//! session, renewing the access token, signing out).
 //!
 //! The HTTP client is `ureq` (MIT or Apache-2.0): blocking, small, no async runtime, and TLS by
 //! `rustls` (Apache-2.0, ISC or MIT) with the `ring` provider rather than OpenSSL. The trusted
@@ -174,6 +175,38 @@ pub enum Refresh {
     Failed(CallError),
 }
 
+/// Why no sign-in link was sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinkRefusal {
+    /// Too many emails were sent lately (HTTP 429).
+    RateLimited,
+    /// The address or the request was refused (HTTP 400 or 422).
+    Refused,
+    /// No answer, or another status.
+    Failed(CallError),
+}
+
+/// The session's tokens in an answer of `/auth/v1/token`.
+fn tokens_from(text: &str, now_secs: i64) -> Result<Tokens, CallError> {
+    let v =
+        serde_json::from_str::<Value>(text).map_err(|_| CallError::Malformed("not JSON".into()))?;
+    let (Some(access), Some(refresh)) = (
+        v.get("access_token").and_then(Value::as_str),
+        v.get("refresh_token").and_then(Value::as_str),
+    ) else {
+        return Err(CallError::Malformed("no tokens".into()));
+    };
+    let expires_at = v
+        .get("expires_at")
+        .and_then(Value::as_i64)
+        .unwrap_or_else(|| now_secs + v.get("expires_in").and_then(Value::as_i64).unwrap_or(3_600));
+    Ok(Tokens {
+        access_token: access.to_owned(),
+        refresh_token: refresh.to_owned(),
+        expires_at,
+    })
+}
+
 /// The authentication service of the project.
 pub struct AuthClient {
     agent: ureq::Agent,
@@ -215,26 +248,89 @@ impl AuthClient {
         let Ok(text) = resp.body_mut().read_to_string() else {
             return Refresh::Failed(CallError::Malformed("unreadable answer".into()));
         };
-        let Ok(v) = serde_json::from_str::<Value>(&text) else {
-            return Refresh::Failed(CallError::Malformed("not JSON".into()));
-        };
-        let (Some(access), Some(refresh)) = (
-            v.get("access_token").and_then(Value::as_str),
-            v.get("refresh_token").and_then(Value::as_str),
-        ) else {
-            return Refresh::Failed(CallError::Malformed("no tokens".into()));
-        };
-        let expires_at = v
-            .get("expires_at")
-            .and_then(Value::as_i64)
-            .unwrap_or_else(|| {
-                now_secs + v.get("expires_in").and_then(Value::as_i64).unwrap_or(3_600)
-            });
-        Refresh::Renewed(Tokens {
-            access_token: access.to_owned(),
-            refresh_token: refresh.to_owned(),
-            expires_at,
+        match tokens_from(&text, now_secs) {
+            Ok(t) => Refresh::Renewed(t),
+            Err(e) => Refresh::Failed(e),
+        }
+    }
+
+    /// Asks the authentication service to email a sign-in link to `email` (`POST /auth/v1/otp`,
+    /// creating the account on its first sign-in). The link carries the PKCE `challenge` and sends
+    /// the browser to `redirect_to` with a one-time code ([`crate::signin`]).
+    ///
+    /// # Errors
+    ///
+    /// [`LinkRefusal`].
+    pub fn send_magic_link(
+        &self,
+        email: &str,
+        redirect_to: &str,
+        challenge: &str,
+    ) -> Result<(), LinkRefusal> {
+        let url = format!(
+            "{}/auth/v1/otp?redirect_to={}",
+            self.project.url.trim_end_matches('/'),
+            crate::signin::percent_encode(redirect_to)
+        );
+        let body = serde_json::json!({
+            "email": email,
+            "create_user": true,
+            "code_challenge": challenge,
+            "code_challenge_method": "s256",
         })
+        .to_string();
+        let resp = self
+            .agent
+            .post(&url)
+            .header("apikey", &self.project.public_key)
+            .header("Content-Type", "application/json")
+            .send(body)
+            .map_err(|e| LinkRefusal::Failed(call_error(&e)))?;
+        match resp.status().as_u16() {
+            200..=299 => Ok(()),
+            429 => Err(LinkRefusal::RateLimited),
+            400 | 422 => Err(LinkRefusal::Refused),
+            s => Err(LinkRefusal::Failed(CallError::Status(s))),
+        }
+    }
+
+    /// Trades the code a sign-in link brought back, with the PKCE `verifier` it was asked for
+    /// with, for the session's tokens (`POST /auth/v1/token?grant_type=pkce`).
+    ///
+    /// # Errors
+    ///
+    /// [`SignInError::CodeRefused`](crate::signin::SignInError::CodeRefused) for a code or
+    /// verifier the service does not accept, [`SignInError::Network`](crate::signin::SignInError::Network)
+    /// otherwise.
+    pub fn exchange_code(
+        &self,
+        code: &str,
+        verifier: &str,
+        now_secs: i64,
+    ) -> Result<Tokens, crate::signin::SignInError> {
+        use crate::signin::SignInError;
+        let url = format!(
+            "{}/auth/v1/token?grant_type=pkce",
+            self.project.url.trim_end_matches('/')
+        );
+        let body = serde_json::json!({ "auth_code": code, "code_verifier": verifier }).to_string();
+        let mut resp = self
+            .agent
+            .post(&url)
+            .header("apikey", &self.project.public_key)
+            .header("Content-Type", "application/json")
+            .send(body)
+            .map_err(|e| SignInError::Network(call_error(&e)))?;
+        match resp.status().as_u16() {
+            200 => {}
+            400 | 401 | 403 | 404 | 422 => return Err(SignInError::CodeRefused),
+            s => return Err(SignInError::Network(CallError::Status(s))),
+        }
+        let text = resp
+            .body_mut()
+            .read_to_string()
+            .map_err(|_| SignInError::Network(CallError::Malformed("unreadable answer".into())))?;
+        tokens_from(&text, now_secs).map_err(SignInError::Network)
     }
 
     /// Ends the session at the authentication service: `local` (this one) or `global` (all of the
