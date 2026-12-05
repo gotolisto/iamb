@@ -5,19 +5,24 @@
 //!
 //! Configuration: `--data-dir` or `IAMB_DATA_DIR` (the service's data root); the project's URL and
 //! public key in `IAMB_PROJECT_URL` and `IAMB_PROJECT_KEY`, or in `<data>/sync/project.json` as
-//! `{ "url": …, "public_key": … }`. Signing in (ADR-0020) is the account endpoint's, task 4.5:
-//! until tokens are there the agent waits, with no network connection.
+//! `{ "url": …, "public_key": … }`.
+//!
+//! From start-up it serves the account endpoint ([`iamb_sync::account`], §6.4), where the UI host
+//! signs in (ADR-0020) and out. Until tokens are there the agent waits, with no network
+//! connection; after a sign-out it waits again.
 //!
 //! The log (standard error) carries message names, counts, durations and codes, never a token or
 //! a row's content.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use iamb_ipc::{Client, EventBody, Role, SyncStatus, native_endpoint};
 use iamb_platform::{EndpointKind, EndpointName, PeerPolicy};
+use iamb_sync::account::{Account, SESSION_ENDED, Wake};
 use iamb_sync::auth::{TokenStore, Tokens, platform_store};
 use iamb_sync::device::Device;
 use iamb_sync::http::{AuthClient, HttpTransport, Project, Refresh, http_agent, rustls_config};
@@ -69,7 +74,7 @@ fn connect(dir: &Path) -> Option<Client> {
         &name,
         PeerPolicy::for_build(),
         Role::Sync,
-        iamb_ipc::VERSION,
+        iamb_sync::VERSION,
         Duration::from_secs(5),
     )
     .ok()
@@ -81,11 +86,12 @@ fn now_secs() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
 }
 
-/// The live channel in a thread of its own, reporting to the loop.
+/// The live channel in a thread of its own, reporting to the loop, until `stop` is set.
 fn live_channel(
     project: Project,
     tokens: Arc<Mutex<Option<Tokens>>>,
     user: String,
+    stop: Arc<AtomicBool>,
 ) -> Receiver<Event> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
@@ -96,7 +102,7 @@ fn live_channel(
         let mut sched = Schedule::new();
         let start = Instant::now();
         let ms = || u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
-        loop {
+        while !stop.load(Ordering::SeqCst) {
             let token = tokens
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -114,6 +120,7 @@ fn live_channel(
                 Ok(mut ch) => loop {
                     let e = ch.next(Duration::from_secs(1));
                     match e {
+                        Event::Idle if stop.load(Ordering::SeqCst) => return,
                         Event::Idle => {}
                         Event::Down | Event::Full => {
                             let full = e == Event::Full;
@@ -144,7 +151,6 @@ fn live_channel(
     rx
 }
 
-#[allow(clippy::too_many_lines, reason = "the agent's whole life in one place")]
 fn main() {
     let Some(dir) = data_dir() else {
         log("no data directory (pass --data-dir or set IAMB_DATA_DIR)");
@@ -165,125 +171,234 @@ fn main() {
         log("no trusted root certificates");
         std::process::exit(1);
     };
-    let auth = AuthClient::new(agent_http.clone(), project.clone());
     let tokens: Arc<Mutex<Option<Tokens>>> = Arc::new(Mutex::new(None));
-    // Signed out: no network connection until tokens are there (ADR-0020).
-    loop {
-        if let Ok(Some(t)) = store.load() {
-            *tokens.lock().unwrap_or_else(PoisonError::into_inner) = Some(t);
-            break;
-        }
-        std::thread::sleep(Duration::from_secs(10));
-    }
-    let client = loop {
-        if let Some(c) = connect(&dir) {
-            break c;
-        }
-        std::thread::sleep(Duration::from_secs(2));
-    };
-    let transport = HttpTransport::new(agent_http, project.clone(), tokens.clone());
-    let mut agent = Agent::new(
-        transport,
-        IpcDevice::new(client),
-        AgentConfig::default(),
-        Box::new(iamb_sync::new_v7),
+    let (wake_tx, wake_rx) = channel();
+    let account = Account::new(
+        AuthClient::new(agent_http.clone(), project.clone()),
+        store,
+        tokens.clone(),
+        wake_tx,
+        now_secs,
     );
-    let start = Instant::now();
-    let ms = || u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
-    let mut sched = Schedule::new();
-    let mut jitter = SplitMix(u64::try_from(now_secs()).unwrap_or(7));
-    let mut channel: Option<Receiver<Event>> = None;
+    let name = EndpointName::new(EndpointKind::Sync, dir.join("run"));
+    match native_endpoint().bind(&name, PeerPolicy::for_build()) {
+        Ok(listener) => {
+            let account = Arc::clone(&account);
+            std::thread::spawn(move || account.serve(listener.as_ref(), PeerPolicy::for_build()));
+        }
+        // Another agent serves it: this one has nothing to do.
+        Err(e) => {
+            log(&format!("the account endpoint is not available: {e}"));
+            std::process::exit(1);
+        }
+    }
+    let signed_in = Signed {
+        dir: &dir,
+        project: &project,
+        agent_http: &agent_http,
+        tokens: &tokens,
+        account: &account,
+        wake: &wake_rx,
+    };
     loop {
-        // Events: the outbox changed, a poke, the channel's state.
-        let wait = sched.next_round(ms()).saturating_sub(ms()).min(1_000);
-        if let Ok(Some(EventBody::OutboxChanged { .. })) =
-            agent.device.next_event(Some(Duration::from_millis(wait)))
-        {
-            sched.outbox_changed(ms());
-        }
-        if let Some(rx) = &channel {
-            while let Ok(e) = rx.try_recv() {
-                match e {
-                    Event::Up => sched.channel_up(ms()),
-                    Event::Poke { .. } => sched.poked(ms()),
-                    Event::Down => sched.channel_down(ms(), false, &mut jitter),
-                    Event::Full => sched.channel_down(ms(), true, &mut jitter),
-                    Event::Idle => {}
-                }
+        // Signed out: no network connection until a sign-in (ADR-0020).
+        while !account.signed_in() {
+            if wake_rx.recv().is_err() {
+                return;
             }
         }
-        if sched.next_round(ms()) > ms() {
-            continue;
-        }
-        let began = Instant::now();
-        match agent.sync() {
-            Ok(r) => {
-                sched.synced(ms());
-                log(&format!(
-                    "round: {} pages, {} rows, {} pushed in {} ms",
-                    r.pages,
-                    r.rows,
-                    r.pushed,
-                    began.elapsed().as_millis()
-                ));
-                let _ = agent.device.set_status(&SyncStatus {
-                    signed_in: true,
-                    last_sync: Some(iamb_core::model::Timestamp(now_secs() * 1_000)),
-                    error: None,
-                });
-                if channel.is_none()
-                    && let Some(h) = agent.hello_info()
-                {
-                    channel = Some(live_channel(
-                        project.clone(),
-                        tokens.clone(),
-                        h.user.to_string(),
-                    ));
-                }
+        signed_in.run();
+    }
+}
+
+/// What the signed-in loop works with.
+struct Signed<'a> {
+    dir: &'a Path,
+    project: &'a Project,
+    agent_http: &'a ureq::Agent,
+    tokens: &'a Arc<Mutex<Option<Tokens>>>,
+    account: &'a Arc<Account>,
+    wake: &'a Receiver<Wake>,
+}
+
+impl Signed<'_> {
+    /// Syncs until this computer is signed out.
+    #[allow(clippy::too_many_lines, reason = "the signed-in life in one place")]
+    fn run(&self) {
+        let client = loop {
+            if let Some(c) = connect(self.dir) {
+                break c;
             }
-            Err(RoundError::Unauthorized) => {
-                let refresh = tokens
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .as_ref()
-                    .map(|t| t.refresh_token.clone());
-                match refresh.map(|r| auth.refresh(&r, now_secs())) {
-                    Some(Refresh::Renewed(t)) => {
-                        let _ = store.save(&t);
-                        *tokens.lock().unwrap_or_else(PoisonError::into_inner) = Some(t);
+            if !self.account.signed_in() {
+                return;
+            }
+            std::thread::sleep(Duration::from_secs(2));
+        };
+        let auth = AuthClient::new(self.agent_http.clone(), self.project.clone());
+        let transport = HttpTransport::new(
+            self.agent_http.clone(),
+            self.project.clone(),
+            self.tokens.clone(),
+        );
+        let mut agent = Agent::new(
+            transport,
+            IpcDevice::new(client),
+            AgentConfig::default(),
+            Box::new(iamb_sync::new_v7),
+        );
+        let start = Instant::now();
+        let ms = || u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let mut sched = Schedule::new();
+        let mut jitter = SplitMix(u64::try_from(now_secs()).unwrap_or(7));
+        let mut channel: Option<Receiver<Event>> = None;
+        let stop = Arc::new(AtomicBool::new(false));
+        // The live channel ends with this loop, however it ends.
+        let _stop = StopOnDrop(Arc::clone(&stop));
+        let mut stopped_until: Option<u64> = None;
+        loop {
+            // Events: the outbox changed, a poke, the channel's state, the account.
+            let wait = sched.next_round(ms()).saturating_sub(ms()).min(1_000);
+            if let Ok(Some(EventBody::OutboxChanged { .. })) =
+                agent.device.next_event(Some(Duration::from_millis(wait)))
+            {
+                sched.outbox_changed(ms());
+            }
+            while let Ok(w) = self.wake.try_recv() {
+                match w {
+                    Wake::SyncNow => {
+                        stopped_until = None;
+                        agent.clear_stop();
                         sched.wait(ms(), 0);
                     }
-                    Some(Refresh::Failed(_)) => sched.failed(ms(), &mut jitter),
-                    Some(Refresh::Refused) | None => {
-                        // The session ended without Iamb's word: set aside, keep what is the
-                        // user's own (§6.1, D14).
-                        log("the session ended; signed out");
-                        let _ = agent.device.signed_out(false, true);
-                        let _ = store.clear();
-                        std::process::exit(0);
+                    Wake::SignedOut => {
+                        // The user's word: purge what came from others' folders, keep the
+                        // unsent changes (D14).
+                        log("signed out");
+                        let _ = agent.device.signed_out(true, true);
+                        let _ = agent.device.set_status(&SyncStatus {
+                            signed_in: false,
+                            last_sync: None,
+                            error: None,
+                        });
+                        return;
+                    }
+                    Wake::SignedIn => {}
+                }
+            }
+            if !self.account.signed_in() {
+                return;
+            }
+            if let Some(rx) = &channel {
+                while let Ok(e) = rx.try_recv() {
+                    match e {
+                        Event::Up => sched.channel_up(ms()),
+                        Event::Poke { .. } => sched.poked(ms()),
+                        Event::Down => sched.channel_down(ms(), false, &mut jitter),
+                        Event::Full => sched.channel_down(ms(), true, &mut jitter),
+                        Event::Idle => {}
                     }
                 }
             }
-            Err(RoundError::Retry(e)) => {
-                log(&format!("no answer ({}); retrying", short(&e.to_string())));
-                sched.failed(ms(), &mut jitter);
-            }
-            Err(RoundError::RateLimited(wait)) => sched.wait(ms(), wait),
-            Err(RoundError::SignedOut { reason, .. }) => {
-                log(&format!("signed out: {reason}"));
-                let _ = store.clear();
-                std::process::exit(0);
-            }
-            Err(RoundError::Stopped(s)) => {
-                log(&format!("stopped: {s:?}"));
-                std::thread::sleep(Duration::from_hours(1));
+            if let Some(until) = stopped_until {
+                if ms() < until {
+                    continue;
+                }
+                stopped_until = None;
                 agent.clear_stop();
             }
-            Err(e) => {
-                log(&format!("round failed: {}", short(&e.to_string())));
-                sched.failed(ms(), &mut jitter);
+            if sched.next_round(ms()) > ms() {
+                continue;
+            }
+            let began = Instant::now();
+            match agent.sync() {
+                Ok(r) => {
+                    sched.synced(ms());
+                    log(&format!(
+                        "round: {} pages, {} rows, {} pushed in {} ms",
+                        r.pages,
+                        r.rows,
+                        r.pushed,
+                        began.elapsed().as_millis()
+                    ));
+                    let at = iamb_core::model::Timestamp(now_secs() * 1_000);
+                    let _ = agent.device.set_status(&SyncStatus {
+                        signed_in: true,
+                        last_sync: Some(at),
+                        error: None,
+                    });
+                    self.account.synced(at);
+                    if channel.is_none()
+                        && let Some(h) = agent.hello_info()
+                    {
+                        channel = Some(live_channel(
+                            self.project.clone(),
+                            self.tokens.clone(),
+                            h.user.to_string(),
+                            Arc::clone(&stop),
+                        ));
+                    }
+                }
+                Err(RoundError::Unauthorized) => {
+                    let refresh = self
+                        .tokens
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .as_ref()
+                        .map(|t| t.refresh_token.clone());
+                    match refresh.map(|r| auth.refresh(&r, now_secs())) {
+                        Some(Refresh::Renewed(t)) => {
+                            self.account.renewed(t);
+                            sched.wait(ms(), 0);
+                        }
+                        Some(Refresh::Failed(_)) => {
+                            self.account.round_failed("network");
+                            sched.failed(ms(), &mut jitter);
+                        }
+                        Some(Refresh::Refused) | None => {
+                            // The session ended without Iamb's word: set aside, keep what is
+                            // the user's own (§6.1, D14).
+                            log("the session ended; signed out");
+                            let _ = agent.device.signed_out(false, true);
+                            self.account.session_ended(SESSION_ENDED);
+                            return;
+                        }
+                    }
+                }
+                Err(RoundError::Retry(e)) => {
+                    log(&format!("no answer ({}); retrying", short(&e.to_string())));
+                    self.account.round_failed("network");
+                    sched.failed(ms(), &mut jitter);
+                }
+                Err(RoundError::RateLimited(wait)) => {
+                    self.account.round_failed("rate_limited");
+                    sched.wait(ms(), wait);
+                }
+                Err(RoundError::SignedOut { reason, .. }) => {
+                    log(&format!("signed out: {reason}"));
+                    self.account.session_ended(SESSION_ENDED);
+                    return;
+                }
+                Err(RoundError::Stopped(s)) => {
+                    log(&format!("stopped: {s:?}"));
+                    self.account.round_failed("stopped");
+                    stopped_until = Some(ms() + 3_600_000);
+                }
+                Err(e) => {
+                    log(&format!("round failed: {}", short(&e.to_string())));
+                    self.account.round_failed("failed");
+                    sched.failed(ms(), &mut jitter);
+                }
             }
         }
+    }
+}
+
+/// Sets the flag when dropped.
+struct StopOnDrop(Arc<AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
     }
 }
 
