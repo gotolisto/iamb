@@ -15,7 +15,7 @@ use iamb_desktop::bridge::connection::hello;
 use iamb_desktop::contract::{
     self, ChangedView, CommandError, EVENTS, FieldView, Forward, REQUESTS, ServiceView, UiEvent,
 };
-use iamb_ipc::{ErrorCode, EventBody, PROTOCOL_VERSION, Request, RequestBody, Role, Wire};
+use iamb_ipc::{ErrorCode, EventBody, Group, PROTOCOL_VERSION, Request, RequestBody, Role, Wire};
 use serde_json::Value;
 
 fn golden_dir() -> PathBuf {
@@ -157,11 +157,15 @@ fn every_event_the_ui_role_hears_is_forwarded_as_promised() {
         Wire::Event(e) => e,
         other => panic!("event_{name} is a {} frame", other.name()),
     };
-    // The bridge handles exactly the events its role hears.
+    // The bridge handles exactly the events its role hears from the service: the account
+    // endpoint's come from `iamb-sync` on a connection of their own.
     let heard: Vec<&str> = EventBody::NAMES
         .iter()
         .copied()
-        .filter(|name| Role::Ui.may_call(event(name).group()))
+        .filter(|name| {
+            let group = event(name).group();
+            Role::Ui.may_call(group) && group != Group::Account
+        })
         .collect();
     assert_eq!(
         heard, EVENTS,
@@ -221,6 +225,10 @@ fn every_event_the_ui_role_hears_is_forwarded_as_promised() {
     // The sync group's event is not the UI's.
     assert!(!Role::Ui.may_call(event("outbox_changed").group()));
     assert_eq!(contract::forward(&event("outbox_changed")), Forward::Ignore);
+    assert_eq!(
+        contract::forward(&event("account_changed")),
+        Forward::Ignore
+    );
 }
 
 #[test]

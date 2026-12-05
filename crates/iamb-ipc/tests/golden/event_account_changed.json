@@ -1,0 +1,11 @@
+{
+  "body": {
+    "account": {
+      "email": "ana@example.com",
+      "error": "rate_limited",
+      "state": "signing_in"
+    }
+  },
+  "kind": "event",
+  "topic": "account_changed"
+}

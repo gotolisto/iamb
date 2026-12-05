@@ -1,0 +1,8 @@
+{
+  "body": {
+    "email": "ana@example.com",
+    "type": "begin_sign_in"
+  },
+  "id": 69,
+  "kind": "request"
+}

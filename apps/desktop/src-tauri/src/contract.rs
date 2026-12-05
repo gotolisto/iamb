@@ -423,7 +423,9 @@ pub fn forward(event: &EventBody) -> Forward {
         EventBody::DiagnosticAdded { entry } => Forward::Ui(diagnostic(entry)),
         EventBody::SettingsChanged {} => Forward::Ui(UiEvent::SettingsChanged {}),
         EventBody::ExpansionFinished {} => Forward::Ui(UiEvent::ExpansionFinished {}),
-        EventBody::OutboxChanged { .. } => Forward::Ignore,
+        // The sync group's event is not the UI's; the account endpoint's comes from `iamb-sync`
+        // on a connection of its own, never from the service.
+        EventBody::OutboxChanged { .. } | EventBody::AccountChanged { .. } => Forward::Ignore,
     }
 }
 

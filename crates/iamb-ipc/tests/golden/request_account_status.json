@@ -1,0 +1,7 @@
+{
+  "body": {
+    "type": "account_status"
+  },
+  "id": 68,
+  "kind": "request"
+}
