@@ -60,6 +60,9 @@ class IambIme : InputMethodService() {
     private var shift = Shift.OFF
     private var lastShiftTap = 0L
     private var passwordField = false
+
+    /** A field of Iamb's own editor: nothing is expanded there (it is where abbreviations are written). */
+    private var ownField = false
     private var selStart = -1
     private var selEnd = -1
 
@@ -81,7 +84,7 @@ class IambIme : InputMethodService() {
             val info = currentInputEditorInfo
             if (built != null && currentInputStarted && info != null && info.inputType != InputType.TYPE_NULL) {
                 refreshClock()
-                withEngine(Unit) { it.startInput(info.packageName ?: "unknown", passwordField) }
+                withEngine(Unit) { it.startInput(info.packageName ?: "unknown", passwordField || ownField) }
             }
             updateStatus()
         }
@@ -106,13 +109,15 @@ class IambIme : InputMethodService() {
         selStart = attribute.initialSelStart
         selEnd = attribute.initialSelEnd
         passwordField = isPasswordField(attribute.inputType)
+        ownField = attribute.packageName == packageName &&
+            attribute.privateImeOptions?.contains(Expansion.NO_EXPAND) == true
         if (attribute.inputType == InputType.TYPE_NULL) {
             // No text field: fail closed.
             withEngine(Unit) { it.finishInput() }
             return
         }
         refreshClock()
-        withEngine(Unit) { it.startInput(attribute.packageName ?: "unknown", passwordField) }
+        withEngine(Unit) { it.startInput(attribute.packageName ?: "unknown", passwordField || ownField) }
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -393,6 +398,7 @@ class IambIme : InputMethodService() {
             problem != null -> { view.text = "⚠  $problem"; view.setTextColor(p.warning) }
             shownNote != null -> { view.text = "ⓘ  $shownNote"; view.setTextColor(p.text) }
             passwordField -> { view.text = "🔒  Password field: snippets are off here"; view.setTextColor(p.muted) }
+            ownField -> { view.text = "Iamb's editor: snippets do not expand here"; view.setTextColor(p.muted) }
             else -> {
                 val count = Library.snippets?.count { it.enabled }
                 view.text = when (count) {

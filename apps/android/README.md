@@ -17,8 +17,19 @@ text menu run in a process with no network code.
 
 The snippets live in `library.db` (`iamb-store`, the desktop's store) in the app's no-backup files. The phone
 gets them by importing the library file exported on a computer (JSON, or a CSV of snippets), or, while the
-library is empty, by adding four examples (`Examples.kt`) that become ordinary snippets, or by signing in to
-sync (below).
+library is empty, by adding four examples (`Examples.kt`) that become ordinary snippets, by writing them in the
+app's editor, or by signing in to sync (below).
+
+`LibraryActivity` lists every personal snippet by folder, with a search field over abbreviations, labels and
+content. `EditorActivity` adds, changes and deletes one snippet: abbreviation, label, content, folder and the On
+switch, with the desktop's messages under the abbreviation (UX specification §4.3), checked as the user types; a
+taken abbreviation blocks saving and names the other snippet and its folder. Saving is explicit, and leaving
+with unsaved changes asks first. Trigger, case, tags and formatting are kept as they are (set them on a
+computer); a new snippet takes its folder's defaults and abbreviation prefix. The calls are in
+`crates/iamb-ffi/src/editing.rs`; every change goes through `iamb-store`, so it lands in the outbox, the
+keyboard reads the library again, and `:sync` sends it a few seconds later (`SyncRequests.soon`). As on the
+desktop, nothing expands in Iamb's own editor: its fields and the library's search field carry
+`Expansion.NO_EXPAND` (private IME options for the keyboard, accessibility extras for the service).
 
 `SnippetLibrary` (`crates/iamb-ffi/src/library.rs`) opens the database for one call and closes it, under
 `run/store.lock`, waiting up to 3 seconds (ADR-0036 point 3). The engine is built from the personal profile's
@@ -92,12 +103,15 @@ If the engine fails to load or a call fails, the keyboard keeps typing and its t
 
 ## What is verified
 
-- `apps/android/check-expansion.sh` (also in CI): 21 checks of `Expansion.kt` (what the service, the text menu
+- `apps/android/check-expansion.sh` (also in CI): 32 checks of `Expansion.kt` (what the service, the text menu
   and the keyboard share) against the real engine on a computer: first word in an empty field, after other text,
-  punctuation, never mid-word, emoji, `{cursor}`, `{date}`, the check before deleting, and the text menu.
-- `cargo test -p iamb-ffi`: 16 unit tests and 1 doc test pass (expansion at the delimiter, several expansions in
+  punctuation, never mid-word, emoji, `{cursor}`, `{date}`, the check before deleting, the text menu, and the
+  editor's calls (save, a taken abbreviation refused, change, delete, each followed by the engine).
+- `cargo test -p iamb-ffi`: 28 unit tests and 1 doc test pass (expansion at the delimiter, several expansions in
   one field, the expected text, Backspace back to a word start, nothing in a password field, nothing before `start_input`, backspace, `{cursor}`,
-  `{date}`, replacing snippets).
+  `{date}`, replacing snippets, import, and editing: a new snippet queued for sync, a change that keeps the case
+  mode, taken and bad abbreviations refused with nothing written, delete, a snippet deleted meanwhile saved as
+  new, the folder tree and folder defaults).
 - `cargo test -p iamb-sync-ffi`: sign-in with a link that comes back to the app, the token vault, sign-out
   without an answer from the service, the library released after each call, and a round against the model of
   the server that carries snippets from the phone to a computer and back (with a library made before signing
@@ -112,7 +126,7 @@ The keyboard was tested on a Samsung phone (owner, 2026-12-03): it installs, tur
 field. The Accessibility service and the text menu have not run on a phone yet: turning the service on, its
 edits in real apps (with Gboard and Samsung Keyboard), and the text menu entry are unchecked. Sync has not
 run on a phone either: the sign-in link opening the app, the Keystore vault, and rounds against the real
-server are unchecked.
+server are unchecked. The library and editor screens have not run on a phone.
 
 ## Get the app without Android Studio (CI build)
 
@@ -168,5 +182,7 @@ once. A Play Store release needs its own secret key, kept out of the repository.
 - No autocorrect, word suggestions, long-press accents, swipe typing or emoji.
 - Backspace right after an expansion does not put the abbreviation back.
 - Fill-in forms (`ShowForm`), waits and key presses (`{key:…}`) are dropped in `iamb-ffi`.
-- Snippets cannot be edited on the phone yet, and nothing syncs: both are next (ADR-0036).
+- The editor has no preview, no Options (trigger, capital letters), no tags, no formatting toolbar and no
+  folder management; deleting asks first instead of offering Undo. Changes from another device arrive at the
+  next round (within 15 minutes, or Sync now) until the push and the live channel come (ADR-0036).
 - Not checked by a test on a device or emulator yet: everything above is compiled and unit-tested, not run.

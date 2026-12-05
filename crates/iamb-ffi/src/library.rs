@@ -30,6 +30,10 @@ const PREVIEW: usize = 80;
 /// A snippet as the app's list shows it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LibrarySnippet {
+    /// The snippet's id (for the editor).
+    pub id: String,
+    /// The folder it is in.
+    pub folder_id: String,
     /// What the user types.
     pub abbreviation: String,
     /// The snippet's label, or empty.
@@ -86,6 +90,8 @@ impl SnippetLibrary {
         let mut list: Vec<LibrarySnippet> = snippets
             .iter()
             .map(|s| LibrarySnippet {
+                id: s.meta.id.to_string(),
+                folder_id: s.folder_id.to_string(),
                 abbreviation: s.abbreviation.as_str().to_owned(),
                 label: s.label.clone(),
                 preview: preview(&s.body),
@@ -134,7 +140,7 @@ impl SnippetLibrary {
 impl SnippetLibrary {
     /// Opens the store and makes sure the personal profile and its root folder exist. The lock
     /// is held until the returned store is dropped.
-    fn open(&self) -> Result<(Store, Id), FfiError> {
+    pub(crate) fn open(&self) -> Result<(Store, Id), FfiError> {
         let mut store =
             Store::open_with_timeout(&self.data_dir, LOCK_WAIT).map_err(|e| library(&e))?;
         let profile =
@@ -149,12 +155,12 @@ impl SnippetLibrary {
     }
 }
 
-fn library(e: &iamb_store::StoreError) -> FfiError {
+pub(crate) fn library(e: &iamb_store::StoreError) -> FfiError {
     FfiError::Library(e.to_string())
 }
 
 /// The first line of `body`, cut to [`PREVIEW`] characters.
-fn preview(body: &str) -> String {
+pub(crate) fn preview(body: &str) -> String {
     let flat: String = body.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() <= PREVIEW {
         return flat;
@@ -170,13 +176,13 @@ fn now_ms() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
-fn now() -> Timestamp {
+pub(crate) fn now() -> Timestamp {
     Timestamp(i64::try_from(now_ms()).unwrap_or(i64::MAX))
 }
 
 /// A fresh id: UUID version 7 from the clock and ten random bytes from the OS (the desktop service
 /// and the command-line tool make theirs the same way).
-fn new_id() -> Id {
+pub(crate) fn new_id() -> Id {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let mut random = [0_u8; 10];
     if getrandom::fill(&mut random).is_err() {
