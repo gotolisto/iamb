@@ -19,7 +19,16 @@ fun service(e: uniffi.iamb_ffi.ImeEngine, text: String): Expansion.Edited? {
 }
 
 fun main() {
-    val e = Expansion.newEngine()
+    // The engine is built the way the phone builds it: over a library, here one holding the four examples.
+    val dir = java.nio.file.Files.createTempDirectory("iamb-check").toFile()
+    val lib = uniffi.iamb_ffi.SnippetLibrary(java.io.File(dir, "library").path)
+    check("a new library is empty", lib.snippets().isEmpty())
+    val csv = java.io.File(dir, "examples.csv").apply { writeText(com.gotolisto.iamb.Examples.CSV) }
+    val added = lib.importFile(csv.path, uniffi.iamb_ffi.ImportFormat.CSV)
+    check("the examples import", added.imported == 4u && added.skipped == 0u, added)
+    check("importing them again adds nothing", lib.importFile(csv.path, uniffi.iamb_ffi.ImportFormat.CSV).imported == 0u)
+    check("the list is by abbreviation", lib.snippets().map { it.abbreviation } == listOf("brb", "dd", "omw", "sig"), lib.snippets())
+    val e = uniffi.iamb_ffi.ImeEngine.fromLibrary(lib)
     check("tail after a space", Expansion.tail("hello brb ") == "brb ", Expansion.tail("hello brb "))
     check("tail at field start", Expansion.tail("brb ") == "brb ")
     check("tail empty", Expansion.tail("") == null)
@@ -51,7 +60,16 @@ fun main() {
     check("text menu: not an abbreviation", Expansion.render(e, "hello") == null)
     check("text menu: two words", Expansion.render(e, "brb omw") == null)
 
+    // After an import (later an edit or a sync) the engine reads the library again.
+    val more = java.io.File(dir, "more.csv").apply { writeText("abbreviation,body\nty,thank you\n") }
+    lib.importFile(more.path, uniffi.iamb_ffi.ImportFormat.CSV)
+    check("not before a reload", service(e, "ty ") == null)
+    e.reload(lib)
+    check("after a reload", service(e, "ty ")?.text == "thank you ", service(e, "ty "))
+
     e.close()
+    lib.close()
+    dir.deleteRecursively()
     println(if (failed == 0) "ALL PASSED" else "$failed FAILED")
     if (failed > 0) kotlin.system.exitProcess(1)
 }

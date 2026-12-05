@@ -8,7 +8,8 @@
 //!   `-D warnings`; the test here makes sure the configuration is there, the same in every
 //!   crate, and names everything it must;
 //! - check 1, no networking crate anywhere in the service's resolved dependency tree (read
-//!   from `Cargo.lock`, which covers every target).
+//!   from `Cargo.lock`, which covers every target), nor in `iamb-ffi`'s, which the phone's
+//!   keyboard process loads (ADR-0036 point 2).
 //!
 //! Check 4, the release binary built with `-p iamb-service` alone, is a step of the `lint` job
 //! of `.github/workflows/ci.yml`.
@@ -188,22 +189,26 @@ fn no_networking_crate_in_the_dependency_tree() {
             deps.entry(name.clone()).or_default().push(dep);
         }
     }
-    let mut seen = BTreeSet::new();
-    let mut todo = vec!["iamb-service".to_owned()];
-    while let Some(next) = todo.pop() {
-        if seen.insert(next.clone()) {
-            todo.extend(deps.get(&next).cloned().unwrap_or_default());
+    // The service (ADR-0008) and the phone library the keyboard's process loads (ADR-0036
+    // point 2).
+    for root in ["iamb-service", "iamb-ffi"] {
+        let mut seen = BTreeSet::new();
+        let mut todo = vec![root.to_owned()];
+        while let Some(next) = todo.pop() {
+            if seen.insert(next.clone()) {
+                todo.extend(deps.get(&next).cloned().unwrap_or_default());
+            }
         }
-    }
-    assert!(
-        seen.contains("iamb-store"),
-        "the walk found the service's dependencies"
-    );
-    for banned in DENY {
         assert!(
-            !seen.contains(*banned),
-            "{banned} is in the service's dependency tree"
+            seen.contains("iamb-store"),
+            "the walk found {root}'s dependencies"
         );
+        for banned in DENY {
+            assert!(
+                !seen.contains(*banned),
+                "{banned} is in {root}'s dependency tree"
+            );
+        }
     }
 }
 

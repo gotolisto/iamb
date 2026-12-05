@@ -10,7 +10,20 @@ Snippets on Android with the same Rust engine as the desktop app, in three ways 
 3. **The Iamb keyboard** (`IambIme`), for people who prefer it: QWERTY with shift and caps lock, numbers and
    symbols, a key to switch keyboards. The Accessibility service pauses while it is the active keyboard.
 
-This is the **test build**: four hard-coded snippets, no sync, no network.
+This is the **test build**: no sync and no network yet (ADR-0036 plans both).
+
+## The library
+
+The snippets live in `library.db` (`iamb-store`, the desktop's store) in the app's no-backup files. The phone
+gets them by importing the library file exported on a computer (JSON, or a CSV of snippets), or, while the
+library is empty, by adding four examples (`Examples.kt`) that become ordinary snippets. Sync replaces the
+import later.
+
+`SnippetLibrary` (`crates/iamb-ffi/src/library.rs`) opens the database for one call and closes it, under
+`run/store.lock`, waiting up to 3 seconds (ADR-0036 point 3). The engine is built from the personal profile's
+snippets in the desktop's order (`iamb_store::personal`), with the library's date, time and delimiter settings.
+In the app, `Library.kt` does every database call on one background thread and, after a change, tells the
+keyboard, the Accessibility service and the screen to read the library again (`ImeEngine.reload`).
 
 ## The Accessibility service (ADR-0035)
 
@@ -96,7 +109,8 @@ once. A Play Store release needs its own secret key, kept out of the repository.
 4. **Build the engine:** run `apps\android\build-rust.ps1`, which writes the `.so` files into `jniLibs` and the
    generated Kotlin into `java/uniffi`.
 5. **Run** the app on a phone (USB debugging) or an emulator, then follow the steps on its screen:
-   turn the keyboard on, choose it, type `brb ` in the message field (it becomes "be right back"), and
+   tap **Add example snippets** (or import a library file), turn the keyboard on, choose it, type `brb ` in
+   the message field (it becomes "be right back"), and
    type `brb ` in the password field (nothing happens). A local build is numbered 1, so uninstall a CI build first.
 
 ## Decisions
@@ -120,5 +134,5 @@ once. A Play Store release needs its own secret key, kept out of the repository.
 - No autocorrect, word suggestions, long-press accents, swipe typing or emoji.
 - Backspace right after an expansion does not put the abbreviation back.
 - Fill-in forms (`ShowForm`), waits and key presses (`{key:…}`) are dropped in `iamb-ffi`.
-- Snippets are hard-coded; the store (`iamb-store`) comes next.
+- Snippets cannot be edited on the phone yet, and nothing syncs: both are next (ADR-0036).
 - Not checked by a test on a device or emulator yet: everything above is compiled and unit-tested, not run.

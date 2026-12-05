@@ -8,6 +8,8 @@ on:
       - "apps/android/**"
       - "crates/iamb-ffi/**"
       - "crates/iamb-core/**"
+      # The phone's library (ADR-0036): iamb-ffi depends on the store.
+      - "crates/iamb-store/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 

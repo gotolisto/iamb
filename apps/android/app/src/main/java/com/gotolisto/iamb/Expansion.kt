@@ -4,18 +4,15 @@ import java.text.BreakIterator
 import java.time.LocalDateTime
 import uniffi.iamb_ffi.ImeAction
 import uniffi.iamb_ffi.ImeEngine
-import uniffi.iamb_ffi.SnippetDef
 
 /**
- * What the keyboard, the Accessibility service and the text menu share: building the engine, giving it the
- * phone's time, the check before deleting, and applying the engine's edits to a field's text.
+ * What the keyboard, the Accessibility service and the text menu share: giving the engine (built over the
+ * library, [Library]) the phone's time, the check before deleting, and applying the engine's edits to a field's text.
  */
 object Expansion {
 
     /** The longest run of characters fed to the engine: its buffer (64) and a delimiter (ADR-0012). */
     const val MAX_TAIL = 65
-
-    fun newEngine(): ImeEngine = ImeEngine(Snippets.all.map { SnippetDef(it.abbreviation, it.body) })
 
     /** The phone's time, for `{date}` and `{time}`. */
     fun ImeEngine.refreshClock() {

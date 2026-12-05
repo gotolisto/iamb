@@ -23,6 +23,14 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import android.provider.OpenableColumns
+import android.util.Log
+import java.io.File
+import java.io.IOException
+import uniffi.iamb_ffi.FfiException
+import uniffi.iamb_ffi.ImportFormat
+import uniffi.iamb_ffi.LibrarySnippet
 
 /**
  * The app's screen. First the recommended way, snippets with the user's own keyboard (the Accessibility
@@ -37,6 +45,10 @@ class MainActivity : Activity() {
     private lateinit var restrictedButton: Button
     private lateinit var enableStep: Step
     private lateinit var chooseStep: Step
+    private lateinit var snippetList: LinearLayout
+    private lateinit var importButton: Button
+    private lateinit var examplesButton: Button
+    private var stopListening: (() -> Unit)? = null
 
     /** One setup step: a number or a check, a title, a line of detail, and its button. */
     private class Step(val badge: TextView, val detail: TextView, val button: Button)
@@ -86,7 +98,7 @@ class MainActivity : Activity() {
         column.addView(restrictedButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6f) })
 
         column.addView(heading("Try it"))
-        column.addView(field("Message: type brb and a space", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES))
+        column.addView(field("Message: type an abbreviation and a space", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES))
         column.addView(field("Search box: Enter says Search", InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEARCH))
         column.addView(field("Password: snippets never expand here", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD))
         column.addView(text(
@@ -94,16 +106,26 @@ class MainActivity : Activity() {
             13f, color = muted,
         ))
 
-        column.addView(heading("Snippets in this build"))
-        for (s in Snippets.all) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6f), 0, dp(6f)) }
-            row.addView(text(s.abbreviation, 16f, bold = true, color = accent).apply {
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                minWidth = dp(56f)
-            })
-            row.addView(text("→  ${s.shown}", 16f), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            column.addView(row)
+        column.addView(heading("Your snippets"))
+        snippetList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(snippetList)
+        importButton = Button(this).apply {
+            text = "Import a library file…"
+            isAllCaps = false
+            setOnClickListener { pickFile() }
         }
+        column.addView(importButton, wrap())
+        examplesButton = Button(this).apply {
+            text = "Add example snippets"
+            isAllCaps = false
+            setOnClickListener { addExamples() }
+        }
+        column.addView(examplesButton, wrap())
+        column.addView(text(
+            "On a computer, export your library from Iamb (Library → Export), then open the file here. " +
+                "Snippets whose abbreviation is here already are left out.",
+            13f, color = muted,
+        ))
 
         // ---- other ways ----
         column.addView(heading("Other ways"))
@@ -142,7 +164,157 @@ class MainActivity : Activity() {
             insets
         }
         setContentView(scroll)
+        stopListening = Library.onChange { showSnippets() }
+        Library.changed(this)
     }
+
+    override fun onDestroy() {
+        stopListening?.invoke()
+        stopListening = null
+        super.onDestroy()
+    }
+
+    /** The library's snippets, or why there are none. */
+    private fun showSnippets() {
+        snippetList.removeAllViews()
+        val problem = Library.problem
+        val list = Library.snippets
+        when {
+            problem != null -> snippetList.addView(text("The library could not be read: $problem", 15f, color = muted))
+            list == null -> snippetList.addView(text("Reading the library…", 15f, color = muted))
+            list.isEmpty() -> snippetList.addView(text(
+                "No snippets on this phone yet. Import the library file you exported on a computer, or start with " +
+                    "four examples (brb, omw, dd, sig) that you can delete later.",
+                15f,
+            ))
+            else -> for (s in list) snippetList.addView(row(s))
+        }
+        examplesButton.visibility = if (list != null && list.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun row(s: LibrarySnippet): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6f), 0, dp(6f)) }
+        row.addView(text(s.abbreviation, 16f, bold = true, color = if (s.enabled) accent else muted).apply {
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            minWidth = dp(56f)
+            setPadding(0, 0, dp(10f), 0)
+        })
+        val shown = buildString {
+            append(s.label.ifEmpty { s.preview })
+            if (!s.enabled) append("  (off)")
+        }
+        row.addView(text(shown, 16f, color = if (s.enabled) null else muted).apply { maxLines = 2 },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        return row
+    }
+
+    // ---- import ----
+
+    private fun pickFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain"))
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, PICK_FILE)
+    }
+
+    @Deprecated("Activity's own result callback; this screen uses no AndroidX.")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (requestCode != PICK_FILE || resultCode != RESULT_OK || uri == null) return
+        val name = displayName(uri)
+        val mime = contentResolver.getType(uri)
+        importFrom("library file") { dir ->
+            val file = File(dir, "import")
+            contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+                ?: throw IOException("the file could not be opened")
+            file to formatOf(name, mime, file)
+        }
+    }
+
+    private fun addExamples() {
+        importFrom("examples") { dir ->
+            val file = File(dir, "examples.csv")
+            file.writeText(Examples.CSV)
+            file to ImportFormat.CSV
+        }
+    }
+
+    /** Copies the file into the app's cache, imports it on the library's thread, and says what happened. */
+    private fun importFrom(what: String, prepare: (File) -> Pair<File, ImportFormat>) {
+        importButton.isEnabled = false
+        examplesButton.isEnabled = false
+        val lib = Library.get(this)
+        val dir = File(cacheDir, "import").apply { mkdirs() }
+        Library.io.execute {
+            val message = try {
+                val (file, format) = prepare(dir)
+                try {
+                    val result = lib.importFile(file.path, format)
+                    imported(result.imported.toInt(), result.skipped.toInt())
+                } finally {
+                    file.delete()
+                }
+            } catch (e: FfiException.Import) {
+                Log.i(TAG, "the $what was not imported: ${e.message}")
+                "That file could not be imported, so nothing was added. Choose a library file exported from Iamb (.json) or a CSV file of snippets."
+            } catch (t: Throwable) {
+                Log.e(TAG, "the $what was not imported", t)
+                "The library could not be changed: ${t.message ?: t.javaClass.simpleName}"
+            }
+            runOnUiThread {
+                importButton.isEnabled = true
+                examplesButton.isEnabled = true
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+            Library.changed(this)
+        }
+    }
+
+    private fun imported(added: Int, skipped: Int): String {
+        val first = when (added) {
+            0 -> "No snippets were added."
+            1 -> "Added 1 snippet."
+            else -> "Added $added snippets."
+        }
+        val second = when (skipped) {
+            0 -> ""
+            1 -> " 1 was left out because its abbreviation is here already."
+            else -> " $skipped were left out because their abbreviations are here already."
+        }
+        return first + second
+    }
+
+    private fun displayName(uri: Uri): String? =
+        runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()
+
+    /** JSON or CSV, from the file's name, its type, or its first character. */
+    private fun formatOf(name: String?, mime: String?, file: File): ImportFormat {
+        val lower = name?.lowercase().orEmpty()
+        return when {
+            lower.endsWith(".json") || mime == "application/json" -> ImportFormat.JSON
+            lower.endsWith(".csv") || mime == "text/csv" || mime == "text/comma-separated-values" -> ImportFormat.CSV
+            else -> {
+                val first = file.inputStream().use { input ->
+                    generateSequence { input.read().takeIf { it >= 0 } }
+                        .map { it.toChar() }
+                        .firstOrNull { !it.isWhitespace() && it != '\uFEFF' }
+                }
+                if (first == '{') ImportFormat.JSON else ImportFormat.CSV
+            }
+        }
+    }
+
+    private fun wrap() =
+        LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
 
     /** What the service reads and never reads, shown before the user turns it on (ADR-0035, rule 8). */
     private fun disclosure(): View {
@@ -269,5 +441,10 @@ class MainActivity : Activity() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
         if (bold) setTypeface(typeface, Typeface.BOLD)
         if (color != null) setTextColor(color)
+    }
+
+    private companion object {
+        const val TAG = "IambMain"
+        const val PICK_FILE = 1
     }
 }

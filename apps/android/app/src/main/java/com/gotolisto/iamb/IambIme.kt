@@ -47,6 +47,7 @@ class IambIme : InputMethodService() {
     private enum class Shift { OFF, ONCE, LOCKED }
 
     private var engine: ImeEngine? = null
+    private var stopListening: (() -> Unit)? = null
 
     /** Why snippets are off, shown on the keyboard; null while they work. */
     private var engineProblem: String? = null
@@ -72,16 +73,28 @@ class IambIme : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
-        engine = try {
-            Expansion.newEngine()
-        } catch (t: Throwable) {
-            Log.e(TAG, "the engine did not load", t)
-            engineProblem = "Snippets are off: the engine did not load."
-            null
+        Library.engine(this) { built ->
+            engine?.close()
+            engine = built
+            engineProblem = if (built == null) "Snippets are off: the library did not load." else null
+            // A field may have got the keyboard while the library was loading.
+            val info = currentInputEditorInfo
+            if (built != null && currentInputStarted && info != null && info.inputType != InputType.TYPE_NULL) {
+                refreshClock()
+                withEngine(Unit) { it.startInput(info.packageName ?: "unknown", passwordField) }
+            }
+            updateStatus()
+        }
+        // After an import, an edit or a sync, the engine reads the library again.
+        stopListening = Library.onChange {
+            engine?.let { Library.reload(this, it) }
+            updateStatus()
         }
     }
 
     override fun onDestroy() {
+        stopListening?.invoke()
+        stopListening = null
         handler.removeCallbacksAndMessages(null)
         engine?.close()
         engine = null
@@ -381,7 +394,13 @@ class IambIme : InputMethodService() {
             shownNote != null -> { view.text = "ⓘ  $shownNote"; view.setTextColor(p.text) }
             passwordField -> { view.text = "🔒  Password field: snippets are off here"; view.setTextColor(p.muted) }
             else -> {
-                view.text = "Snippets on  ·  " + Snippets.all.joinToString("  ") { it.abbreviation }
+                val count = Library.snippets?.count { it.enabled }
+                view.text = when (count) {
+                    null -> "Snippets on"
+                    0 -> "No snippets yet  ·  open Iamb to add some"
+                    1 -> "Snippets on  ·  1 snippet"
+                    else -> "Snippets on  ·  $count snippets"
+                }
                 view.setTextColor(p.muted)
             }
         }
