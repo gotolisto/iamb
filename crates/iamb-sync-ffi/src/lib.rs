@@ -673,7 +673,10 @@ mod tests {
     /// the phone imported reaches the desktop, and what the desktop adds reaches the phone's
     /// library and the engine's reference set.
     #[test]
-    #[allow(clippy::too_many_lines, reason = "one scenario, two devices, both directions")]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one scenario, two devices, both directions"
+    )]
     fn a_round_carries_snippets_both_ways() -> Result<(), Box<dyn std::error::Error>> {
         use std::cell::{Cell, RefCell};
         use std::rc::Rc;
