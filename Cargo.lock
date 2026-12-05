@@ -2001,6 +2001,7 @@ dependencies = [
  "iamb-ipc",
  "iamb-store",
  "iamb-sync",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",

@@ -24,7 +24,8 @@ section are about the third (the ids of deleted folders in a direct read of `fol
 
 | Path | What |
 | --- | --- |
-| `supabase/migrations/` | Twenty-three timestamped migrations, applied in order, each safe to apply again |
+| `supabase/migrations/` | Twenty-four timestamped migrations, applied in order, each safe to apply again |
+| `supabase/functions/push-wake/` | The edge function that sends the phones' pushes (migration 24): `wake.ts` does the work, `index.ts` is Deno's server, `wake.test.ts` runs under Node's test runner |
 | `supabase/apply.sh` | Applies the migrations to a hosted project through the Management API |
 | `restore/restore.py` | The operator's restore script (C18) |
 | `tests/run.sh` | The local test runner: a throwaway Postgres cluster, the stand-in, the migrations (applied twice), every test |
@@ -65,6 +66,7 @@ The migrations:
 | `…120200_conflict_answers` | Re-verification N6: an answer closes a conflict for everybody only when the party is offered every version; otherwise for that party (`conflict.closed_for`) |
 | `…120300_tombstones_follow_access` | Re-verification N5, the owner's decision: a tombstone is read by who deleted the row and by a reader whose access began before the delete (`rev > since_rev`), in the policies of `folder`, `folder_share`, `snippet`, the two kinds of link, `tag` and `attachment`, in `readers`, the wire view, `cascade_answer`, `visible_folders` and `access`; a tag or attachment row is read through a link only while it is live (`member_before` for a group's); a `put` on a tombstone the writer may not read is `rejected: gone`, and `restore_chain` restores no folder the writer may not read; a snippet that changes its folder leaves its deleted links behind, and a tag that comes back brings its links (`write_row`); a deleted version is offered as the tombstone is read (`version_readable`) |
 | `…120400_entries_for_deleted_folders` | Final attack pass, O3: an access entry for a deleted folder its user may not read is not readable by that user and gives nothing. `folder_access` carries `folder_deleted_rev` and `folder_deleted_by` (two triggers keep them equal to the folder's row), and its read policy shows an entry only while it gives its folder; `readers`, `cascade_answer`, `conflict_history`, `position`, `has_grant` and `writes_in` say the same; `feed_flush` writes no entry for a row the request created that its user cannot read; `refresh_access` writes no `folder_revoked` for an entry that gave nothing; `push_op` refuses a share of a deleted folder (`rejected: parent_gone`) |
+| `…100000_push_wake` (2026-12-05) | ADR-0036 points 4 and 5: a write wakes the account's phones with an empty push. `iamb.push_target` (a device's Firebase token, no grant: never read back) and `iamb.push_config` (the edge function's address and the poke's secret); `api.set_push_token` (a null token removes it; a token another device row holds moves); a trigger on `feed_head` marks every other device of each user whose head went up as due, at most once every five seconds per device, and pokes `push-wake` once per transaction through `pg_net`; `api_service.push_take` (the secret, then the devices due with their tokens) and `api_service.push_forget`; `iamb_private.push_sweep` every minute (`pg_cron`) pokes again for a lost poke and deletes the tokens of revoked devices and ended sessions; `iamb_private.push_configure(url)` records where the function is |
 
 ## The schema in brief
 
@@ -76,7 +78,7 @@ The migrations:
   `attachment_blob`, `attachment_upload`; `plan`, `subscription`, `feature_flag`,
   `feature_override`; `server_state`, `epoch`, `epoch_profile`, `rate_bucket`. Times are bigint
   milliseconds, ids uuid, enumerations text with a check.
-- **`api`** (exposed; `authenticated` only) holds the 36 functions devices call. Every one calls
+- **`api`** (exposed; `authenticated` only) holds the 37 functions devices call. Every one calls
   `iamb_private.enter` first and answers one JSON object with `error` and `epoch`. The writing ones
   are `security definer`, owned by `postgres`, with `search_path` pinned to `pg_catalog, pg_temp`
   (every name in them is qualified, and the caller's temporary schema comes last) and
@@ -86,8 +88,8 @@ The migrations:
   (`pull`, `rows`, `fetch_folder`, `snapshot`, `visible_folders`, `access`, `users`, and since the
   review `members`, `conflicts` and `get_conflict`) are
   `security invoker` and return rows through the view `iamb.wire_rows` under the caller's policies.
-- **`api_service`** (exposed; `service_role` only, by grants) holds the two functions the edge
-  functions call with the service key.
+- **`api_service`** (exposed; `service_role` only, by grants) holds the four functions the edge
+  functions call with the service key (`push_take` also wants the poke's secret).
 - **`iamb_private`** (not exposed) holds the helpers and two scratch tables (`tx_feed`, `tx_rows`:
   what a call collects, keyed by the transaction, with row-level security on, no policy and no
   grant). `authenticated` may execute exactly the seven
@@ -97,7 +99,8 @@ The migrations:
 - **Locks (C24).** Every writing function locks, in this order: the device rows (the caller's by
   `enter`; `revoke_device` and `sign_out_everywhere` lock all theirs together by id), the group
   profiles by id, the personal profiles by id (`lock_profiles` sorts groups first), and last the
-  feed heads by user id (`feed_flush`). Revisions are drawn under the profile locks and recorded
+  feed heads by user id (`feed_flush`), and under those the push targets of each user's devices by
+  device id (the trigger of migration 24; `push_take` skips locked ones). Revisions are drawn under the profile locks and recorded
   as `head_rev`. A `push` locks only the profiles its caller can write something in (`writes_in`;
   an op in a profile the caller can only read is judged without the lock and cannot write, because
   `next_rev` draws no revision then), and after them the id of every row its ops may write (an
@@ -105,7 +108,15 @@ The migrations:
   an account call checks the caller's membership before it locks and again under the lock.
 - **Feed.** Entries are collected during the call (in `iamb_private.tx_feed`) and written last by `feed_flush`, which gives
   each user's entries `head + 1, …`, replaces an older `row` entry for the same row, and pokes
-  `feed:<user>` with `{epoch, head}` through `realtime.send`.
+  `feed:<user>` with `{epoch, head}` through `realtime.send`. That poke is the live channel of an
+  open app; a phone whose app is closed gets a push instead (migration 24, below).
+- **Push.** A device registers its Firebase Cloud Messaging token (`api.set_push_token`). When a
+  user's feed head goes up, every other device of that user with a token becomes due (not the
+  device that wrote: its session made the request). The database asks the edge function
+  `push-wake` to run through `pg_net` after the commit, with a secret only it holds; the function
+  hands that header to `api_service.push_take`, which refuses a wrong one, and sends each due
+  device the message `{"sync": "1"}` with the collapse key `sync`: no row, id, name or text. A device
+  is woken at most once every five seconds; a token Firebase reports as unregistered is forgotten.
 
 ## How each guarantee is enforced and where it is tested
 
@@ -157,6 +168,10 @@ filling the disk of whoever runs the suite.
 
 **In CI**: the `server` job of `.github/workflows/ci.yml` (Linux) installs Postgres and runs the same
 script; `ci-ok` requires it.
+
+**The edge function** `push-wake`: `node --experimental-strip-types --test
+server/supabase/functions/push-wake/wake.test.ts` (Node 22 or newer; the database, Google's token
+endpoint and Firebase are fakes). The `server` job runs it too.
 
 **Against the hosted project**: `SUPABASE_PROJECT_REF=<ref> server/tests/hosted.sh` sends each test
 file with the helpers through the Management API inside `begin; … rollback;`, so the throwaway
@@ -212,12 +227,28 @@ through `POST /v1/projects/<ref>/database/migrations`, one named migration per f
 already applied, with a pause between files (the API names each version after the current second).
 The migrations must run as `postgres` and say so if they do not. With the Supabase command-line tool,
 `supabase db push` from `server/` does the same. A new change is a new migration file: the hosted
-project already holds these twenty-three.
+project already holds the first twenty-three.
 
 Besides the migrations, a project needs these settings (the hosted project has them; see below): the
 REST interface exposes `api,api_service` and nothing else; Realtime allows private channels only; the
 custom access token hook is `pg-functions://postgres/iamb_private/token_hook`; and the authentication
 settings of §11.3.
+
+**Push (migration 24)** needs, besides the migration: the extensions `pg_net` and `pg_cron` (the
+migration installs `pg_net` where the platform offers it and schedules the sweep where `pg_cron` is
+installed); a Firebase project with an Android app `com.gotolisto.iamb`; the edge function, deployed
+without JWT verification because the database calls it with its secret rather than a user's token:
+
+    supabase functions deploy push-wake --no-verify-jwt
+
+with the secret `FIREBASE_SERVICE_ACCOUNT` (the JSON key of a service account that may send
+messages; `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set by the platform); and last, as
+`postgres`, the function's address:
+
+    select iamb_private.push_configure('https://<ref>.supabase.co/functions/v1/push-wake');
+
+Until then the trigger queues wakes and sends nothing, and phones sync every 15 minutes and while
+the app is open. The app's build needs the Firebase app's values (`apps/android/README.md`).
 
 ## The restore procedure (C18)
 

@@ -7,16 +7,18 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.ServiceConnection
 import android.os.Build
+import android.os.IBinder
 
 /**
  * What both processes may use to talk about sync, without the sync library (ADR-0036 point 1): asking for a
- * round, and saying that the library changed. Only Android's own APIs; nothing here loads native code or opens a
+ * round, holding the live channel while a screen is open, and saying that the library changed. Only Android's own APIs; nothing here loads native code or opens a
  * connection, so the main process (the keyboard, the Accessibility service) can call it.
  */
 object SyncRequests {
 
-    /** The round every 15 minutes while signed in (and for lost pushes later, ADR-0036 point 4); kept across restarts. */
+    /** The round every 15 minutes while signed in (and for lost pushes, ADR-0036 point 4); kept across restarts. */
     const val PERIODIC = 1
 
     /** A round soon after a change made on this phone. */
@@ -57,6 +59,21 @@ object SyncRequests {
             scheduler.cancel(PERIODIC)
             scheduler.cancel(SOON)
         }
+    }
+
+    /**
+     * Holds the live channel while a screen is open (ADR-0036 point 4): binds to the ":sync" process's LiveService
+     * (by name) when signed in. Call it in `onStart`, and the returned function in `onStop`.
+     */
+    fun live(context: Context): () -> Unit {
+        if (!signedIn(context)) return {}
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) = Unit
+            override fun onServiceDisconnected(name: ComponentName) = Unit
+        }
+        val intent = Intent().setComponent(ComponentName(context, "com.gotolisto.iamb.sync.LiveService"))
+        val bound = runCatching { context.bindService(intent, connection, Context.BIND_AUTO_CREATE) }.getOrDefault(false)
+        return { if (bound) runCatching { context.unbindService(connection) } }
     }
 
     /** Tells the app's other process that the library changed: an empty broadcast to this app only. */

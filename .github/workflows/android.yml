@@ -70,7 +70,20 @@ jobs:
         env:
           IAMB_PROJECT_URL: ${{ vars.IAMB_PROJECT_URL }}
           IAMB_PROJECT_KEY: ${{ vars.IAMB_PROJECT_KEY }}
+          # Push (ADR-0036 point 5): the Firebase app's values (identifiers, not secrets; without them no push).
+          IAMB_FIREBASE_APP_ID: ${{ vars.IAMB_FIREBASE_APP_ID }}
+          IAMB_FIREBASE_PROJECT_ID: ${{ vars.IAMB_FIREBASE_PROJECT_ID }}
+          IAMB_FIREBASE_API_KEY: ${{ vars.IAMB_FIREBASE_API_KEY }}
+          IAMB_FIREBASE_SENDER_ID: ${{ vars.IAMB_FIREBASE_SENDER_ID }}
         run: ./gradlew --no-daemon assembleDebug
+
+      - name: In the built APK, every library component runs in ":sync" (ADR-0036)
+        run: |
+          analyzer="$(find "$ANDROID_HOME" -path '*cmdline-tools*' -name apkanalyzer -type f | sort | tail -n 1)"
+          test -n "$analyzer" || { echo "apkanalyzer not found under $ANDROID_HOME" >&2; exit 1; }
+          apk="$(ls apps/android/app/build/outputs/apk/debug/*.apk | head -n 1)"
+          "$analyzer" manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
+          apps/android/check-sync-split.sh "$RUNNER_TEMP/manifest.xml"
 
       - name: Upload the APK
         uses: actions/upload-artifact@v4

@@ -179,3 +179,19 @@ end;
 $$;
 grant execute on function realtime.topic() to anon, authenticated, service_role, postgres;
 grant execute on function realtime.send(jsonb, text, text, boolean) to postgres;
+
+-- ---------------------------------------------------------------------------------------------
+-- pg_net (`net.http_post`), which the platform installs: here it records each request in
+-- `net.sent` instead of sending it, for the tests of the push poke (migration 24).
+-- ---------------------------------------------------------------------------------------------
+create schema if not exists net;
+grant usage on schema net to postgres;
+create table if not exists net.sent (n bigserial primary key, url text, body jsonb, headers jsonb);
+grant select on net.sent to postgres;
+create or replace function net.http_post(url text, body jsonb default '{}', params jsonb default '{}',
+                                         headers jsonb default '{}', timeout_milliseconds integer default 5000)
+returns bigint language sql security definer set search_path = pg_catalog, pg_temp as $$
+    insert into net.sent (url, body, headers) values (url, body, headers) returning n
+$$;
+revoke execute on function net.http_post(text, jsonb, jsonb, jsonb, integer) from public;
+grant execute on function net.http_post(text, jsonb, jsonb, jsonb, integer) to postgres;

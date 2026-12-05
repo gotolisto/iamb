@@ -82,6 +82,20 @@ else is sent: not what you type, not fill-in values, usage counts, settings or y
 address you sign in with goes to the server too, to send you the sign-in link. Until you sign in,
 Iamb connects to no server. See [Accounts](accounts.md).
 
+## On an Android phone
+
+The Android test build can reach the network, for sync after you sign in. The keyboard, the
+Accessibility service and the text menu run in a part of the app with no network code; nothing they
+read is sent. A separate part of the app signs in and syncs.
+
+To tell a phone that something changed, Iamb's server sends it an empty message through Google's
+push service (Firebase Cloud Messaging). The message says only "sync": no snippet, name, folder or
+other content. Google learns when your phone is told to sync, and the phone's push token, but nothing
+about your snippets. Iamb's server keeps that token so it can reach the phone, and deletes it when
+you sign out or remove the phone. The phone shows no notification for it.
+
+Until you sign in, the app connects to no server and asks Google for no push token.
+
 ## Crash reports
 
 When Iamb's own programs fail, they write a small report to the `logs` folder on this computer. It
