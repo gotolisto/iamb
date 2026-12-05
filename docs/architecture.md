@@ -42,10 +42,12 @@ All Rust crates live in one Cargo workspace under `crates/`, all named `iamb-*`
 | `iamb-bench` | benches (dev) | core, store | Benchmark harness for the product KPIs | — |
 | `xtask` | binary (dev) | — | Repository automation run by CI | — |
 
-`iamb-ffi` (bindings for iOS and Android) is added in Phase 6 and depends on `iamb-core`,
-`iamb-store` and the `iamb-sync` library. Nothing in Phases 1 to 4 may make that impossible, which
-is why `iamb-core` is pure ([ADR-0003](decisions/0003-pure-core.md)) and `iamb-sync` is a library
-with a thin binary. On mobile there is no service process: the app and the keyboard extension open
+`iamb-ffi` (bindings for iOS and Android) is added in Phase 6 and depends on `iamb-core` and
+`iamb-store`; `iamb-sync-ffi` binds the `iamb-sync` library and is loaded only by the phone's sync
+process, so the keyboard's process has no network code
+([ADR-0036](decisions/0036-android-sync.md)). Nothing in Phases 1 to 4 may make that impossible,
+which is why `iamb-core` is pure ([ADR-0003](decisions/0003-pure-core.md)) and `iamb-sync` is a
+library with a thin binary. On mobile there is no service process: the app and the keyboard extension open
 the store directly under the store lock (§6.3).
 
 Rules enforced by CI:
