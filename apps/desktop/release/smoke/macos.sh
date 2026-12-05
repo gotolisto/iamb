@@ -46,12 +46,13 @@ ok "installed $(basename "$dmg") into /Applications"
 # What was installed.
 [ -x "$app/Contents/MacOS/iamb-desktop" ] || fail "the UI host is missing"
 [ -x "$helper/Contents/MacOS/iamb-service" ] || fail "the service helper app is missing"
+[ -x "$helper/Contents/MacOS/iamb-sync" ] || fail "the sync agent is missing from the helper app"
 [ "$(plist "$app" CFBundleIdentifier)" = org.iamb.Iamb ] || fail "wrong bundle identifier"
 [ "$(plist "$helper" CFBundleIdentifier)" = org.iamb.Iamb.Service ] \
   || fail "the helper's bundle identifier is not org.iamb.Iamb.Service (login_item.rs)"
 [ "$(plist "$app" CFBundleShortVersionString)" = "$version" ] || fail "app version is not $version"
 [ "$(plist "$helper" CFBundleShortVersionString)" = "$version" ] || fail "helper version is not $version"
-for bin in "$app/Contents/MacOS/iamb-desktop" "$helper/Contents/MacOS/iamb-service"; do
+for bin in "$app/Contents/MacOS/iamb-desktop" "$helper/Contents/MacOS/iamb-service" "$helper/Contents/MacOS/iamb-sync"; do
   archs="$(lipo -archs "$bin")"
   case "$archs" in *x86_64*arm64* | *arm64*x86_64*) ;; *) fail "$(basename "$bin") is not universal: $archs" ;; esac
 done

@@ -389,6 +389,7 @@ fn ui_host_program(plan: UiHostPlan, dirs: &DataDirs) -> Option<supervisor::Prog
             args: vec!["--data-dir".into(), root],
             quit_marker: marker,
             launcher: false,
+            hold_stdin: false,
         }),
         UiHostPlan::Open(app) => Some(supervisor::Program {
             exe: PathBuf::from("/usr/bin/open"),
@@ -403,8 +404,33 @@ fn ui_host_program(plan: UiHostPlan, dirs: &DataDirs) -> Option<supervisor::Prog
             ],
             quit_marker: marker,
             launcher: true,
+            hold_stdin: false,
         }),
     }
+}
+
+/// The sync agent the supervisor starts (`supervisor`'s module docs, "The sync agent"):
+/// `iamb-sync` next to `exe`, on the native platform, when it is there.
+fn sync_agent_program(
+    choice: PlatformChoice,
+    exe: &Path,
+    dirs: &DataDirs,
+) -> Option<supervisor::Program> {
+    if choice != PlatformChoice::Native {
+        return None;
+    }
+    let agent = iamb_service::paths::sync_agent_beside(exe).filter(|p| p.is_file())?;
+    Some(supervisor::Program {
+        exe: agent,
+        args: vec![
+            "--data-dir".into(),
+            dirs.root().as_os_str().to_owned(),
+            "--lifeline-stdin".into(),
+        ],
+        quit_marker: None,
+        launcher: false,
+        hold_stdin: true,
+    })
 }
 
 fn supervise(
@@ -446,8 +472,13 @@ fn supervise(
         log.info(format_args!("no ui host to start: {why}"));
     }
     let ui_host = ui_host_program(plan, &dirs);
+    let sync_agent = sync_agent_program(choice, &exe, &dirs);
+    if sync_agent.is_none() {
+        log.info(format_args!("no sync agent to start"));
+    }
     let mut cfg = SupervisorConfig::new(dirs, exe, worker_args);
     cfg.ui_host = ui_host;
+    cfg.sync_agent = sync_agent;
     match supervisor::run(&cfg, &log) {
         Ok(supervisor::Outcome::Stopped) => ExitCode::SUCCESS,
         Ok(supervisor::Outcome::AlreadyRunning) => {
@@ -760,5 +791,28 @@ mod tests {
         assert!(!program.launcher);
         assert_eq!(program.exe, host);
         assert_eq!(program.args, ["--data-dir", "/d"].map(OsString::from));
+    }
+
+    #[test]
+    fn the_sync_agent_beside_the_supervisor_is_started_on_the_native_platform_only() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let exe = dir.path().join("iamb-service");
+        let dirs = DataDirs::new("/d");
+        // Not installed: none.
+        assert_eq!(
+            sync_agent_program(PlatformChoice::Native, &exe, &dirs),
+            None
+        );
+        let agent = dir.path().join(iamb_service::paths::SYNC_AGENT_EXE);
+        std::fs::write(&agent, "").expect("agent");
+        assert_eq!(sync_agent_program(PlatformChoice::Mock, &exe, &dirs), None);
+        let program = sync_agent_program(PlatformChoice::Native, &exe, &dirs).expect("a program");
+        assert_eq!(program.exe, agent);
+        assert_eq!(
+            program.args,
+            ["--data-dir", "/d", "--lifeline-stdin"].map(OsString::from)
+        );
+        assert!(program.hold_stdin, "it ends with the supervisor");
+        assert_eq!(program.quit_marker, None);
     }
 }

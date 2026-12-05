@@ -174,6 +174,21 @@ pub fn is_login_item_helper(exe: &Path) -> bool {
             .is_some_and(|ext| ext == "app")
 }
 
+/// The sync agent's file name (`iamb-sync`, `iamb-sync.exe`).
+pub const SYNC_AGENT_EXE: &str = if cfg!(windows) {
+    "iamb-sync.exe"
+} else {
+    "iamb-sync"
+};
+
+/// The sync agent installed with the supervisor whose executable is `exe` (architecture §3.2):
+/// next to it, in every layout (inside the helper app on macOS, next to `iamb-service.exe` on
+/// Windows, `target/` while developing). Whether it exists is the caller's question.
+#[must_use]
+pub fn sync_agent_beside(exe: &Path) -> Option<PathBuf> {
+    exe.parent().map(|dir| dir.join(SYNC_AGENT_EXE))
+}
+
 /// The UI host's file name (`iamb-desktop`, `iamb-desktop.exe`).
 pub const UI_HOST_EXE: &str = if cfg!(windows) {
     "iamb-desktop.exe"

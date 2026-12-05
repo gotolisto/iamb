@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "bundle": {
     "targets": ["nsis"],
-    "externalBin": ["../release/out/iamb-service"],
+    "externalBin": ["../release/out/iamb-service", "../release/out/iamb-sync"],
     "windows": {
       "nsis": {
         "installMode": "currentUser",

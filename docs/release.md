@@ -59,10 +59,15 @@ one is present.
 | `WINDOWS_SIGN_COMMAND` | secret | Option B: the command that signs one file, with `%1` where the file's path goes |
 | `WINDOWS_SIGN_CREDENTIALS` | secret, optional | Option B: passed to that command as the environment variable `WINDOWS_SIGN_CREDENTIALS` |
 | `WINDOWS_TIMESTAMP_URL` | variable, optional | Option A: the RFC 3161 timestamp server (default `http://timestamp.digicert.com`) |
+| `IAMB_PROJECT_URL` | variable | The sync server's address, `https://<ref>.supabase.co`, built into `iamb-sync` |
+| `IAMB_PROJECT_KEY` | variable | The sync server's public (publishable) key, built into `iamb-sync`. It is meant to ship in clients; it is not a secret |
 
 The macOS names are the ones the bundler reads. You must add all six. If only some are set, the
 macOS build fails and names the missing ones (names only). On Windows, set either option A or
 option B, not both. If no secrets are set, every build is unsigned.
+
+Without `IAMB_PROJECT_URL` and `IAMB_PROJECT_KEY` the installers still build, but the sync agent
+has no server: it exits at start ("no project configured"), and signing in is not offered.
 
 Pushing a `v*` tag starts a run that uses these secrets. Restrict who may create such tags:
 Settings, Rules, Rulesets, a tag ruleset for `v*` that only the owner can bypass.
@@ -181,8 +186,14 @@ Limits:
 | Windows | `%LOCALAPPDATA%\Iamb\iamb-desktop.exe` | `%LOCALAPPDATA%\Iamb\iamb-service.exe` | Next to its own executable. The Run value `Iamb` holds `"…\iamb-service.exe" --supervise` |
 | Linux | `/usr/bin/iamb-desktop` | `/usr/bin/iamb-service` | (development only) |
 
+The sync agent `iamb-sync` ships beside the service: in the helper's `Contents/MacOS`, signed
+with its own identifier `org.iamb.Iamb.Sync`, on macOS, and as `%LOCALAPPDATA%\Iamb\iamb-sync.exe`
+on Windows. The supervisor starts it (architecture §3.2) and holds its standard input open; the
+agent exits when that pipe closes, so it never outlives the service.
+
 The service binary is always built with `cargo build -p iamb-service --release --locked` on its
-own, as ADR-0008 requires.
+own, as ADR-0008 requires; the sync agent with `cargo build -p iamb-sync --release --locked
+--bin iamb-sync`, also on its own, so its network crates never reach the service.
 
 The Windows installer hooks (`apps/desktop/release/windows/hooks.nsh`) stop this user's running
 `iamb-service.exe` before replacing or removing files, and start it again after an install if

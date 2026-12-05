@@ -4,8 +4,13 @@
 //! §6.6 and §6.8 and the live channel.
 //!
 //! Configuration: `--data-dir` or `IAMB_DATA_DIR` (the service's data root); the project's URL and
-//! public key in `IAMB_PROJECT_URL` and `IAMB_PROJECT_KEY`, or in `<data>/sync/project.json` as
-//! `{ "url": …, "public_key": … }`.
+//! public key in `IAMB_PROJECT_URL` and `IAMB_PROJECT_KEY` at run time, or in
+//! `<data>/sync/project.json` as `{ "url": …, "public_key": … }`, or built in from the same two
+//! variables at build time (release builds). Without a project it exits with status 0, and the
+//! supervisor does not start it again.
+//!
+//! `--lifeline-stdin` (the supervisor passes it): the agent exits when its standard input ends,
+//! which happens when the supervisor ends, however it ends.
 //!
 //! From start-up it serves the account endpoint ([`iamb_sync::account`], §6.4), where the UI host
 //! signs in (ADR-0020) and out. Until tokens are there the agent waits, with no network
@@ -37,6 +42,38 @@ fn log(what: &str) {
     eprintln!("{secs} iamb-sync: {what}");
 }
 
+/// The platform's token store; in a debug build with `IAMB_TOKENS_IN_DATA_DIR` set, the file in
+/// the data directory instead, so tests never touch the user's keychain.
+fn token_store(dir: &Path) -> std::io::Result<Box<dyn TokenStore>> {
+    if cfg!(debug_assertions) && std::env::var_os("IAMB_TOKENS_IN_DATA_DIR").is_some() {
+        return Ok(Box::new(iamb_sync::auth::FileStore::in_data_dir(dir)));
+    }
+    platform_store(dir)
+}
+
+/// The exit status of a usage error (`EX_USAGE`): the supervisor does not start it again.
+const EXIT_USAGE: i32 = 64;
+
+/// Exits when standard input ends (`--lifeline-stdin`).
+fn watch_lifeline() {
+    if !std::env::args().any(|a| a == "--lifeline-stdin") {
+        return;
+    }
+    std::thread::spawn(|| {
+        let mut sink = [0_u8; 64];
+        let mut stdin = std::io::stdin();
+        loop {
+            match std::io::Read::read(&mut stdin, &mut sink) {
+                Ok(0) | Err(_) => {
+                    log("the supervisor is gone; exiting");
+                    std::process::exit(0);
+                }
+                Ok(_) => {}
+            }
+        }
+    });
+}
+
 fn data_dir() -> Option<PathBuf> {
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -59,13 +96,27 @@ fn project(dir: &Path) -> Option<Project> {
             public_key: key,
         });
     }
-    let text = std::fs::read_to_string(dir.join("sync").join("project.json")).ok()?;
-    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
-    Some(Project {
-        url: v.get("url")?.as_str()?.to_owned(),
-        public_key: v.get("public_key")?.as_str()?.to_owned(),
+    let from_file = || {
+        let text = std::fs::read_to_string(dir.join("sync").join("project.json")).ok()?;
+        let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+        Some(Project {
+            url: v.get("url")?.as_str()?.to_owned(),
+            public_key: v.get("public_key")?.as_str()?.to_owned(),
+        })
+    };
+    from_file().or_else(|| match (BUILT_IN_URL, BUILT_IN_KEY) {
+        (Some(url), Some(key)) if !url.is_empty() && !key.is_empty() => Some(Project {
+            url: url.to_owned(),
+            public_key: key.to_owned(),
+        }),
+        _ => None,
     })
 }
+
+/// The project built in by a release build (`IAMB_PROJECT_URL` and `IAMB_PROJECT_KEY` at build
+/// time). The key is the project's public (publishable) key, meant to ship in clients.
+const BUILT_IN_URL: Option<&str> = option_env!("IAMB_PROJECT_URL");
+const BUILT_IN_KEY: Option<&str> = option_env!("IAMB_PROJECT_KEY");
 
 fn connect(dir: &Path) -> Option<Client> {
     let name = EndpointName::new(EndpointKind::Service, dir.join("run"));
@@ -152,15 +203,16 @@ fn live_channel(
 }
 
 fn main() {
+    watch_lifeline();
     let Some(dir) = data_dir() else {
         log("no data directory (pass --data-dir or set IAMB_DATA_DIR)");
-        std::process::exit(2);
+        std::process::exit(EXIT_USAGE);
     };
     let Some(project) = project(&dir) else {
         log("no project configured; not syncing");
         std::process::exit(0);
     };
-    let store: Box<dyn TokenStore> = match platform_store(&dir) {
+    let store: Box<dyn TokenStore> = match token_store(&dir) {
         Ok(s) => s,
         Err(e) => {
             log(&format!("the token store is not available: {}", e.kind()));

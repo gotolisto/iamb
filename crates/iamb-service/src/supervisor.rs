@@ -87,10 +87,18 @@
 //! (development builds only), and to none with `--no-ui-host` or the mock
 //! platform (tests and development).
 //!
+//! # The sync agent
+//!
+//! §3.2 has the supervisor start and restart `iamb-sync` too: `iamb-sync` next to this
+//! executable ([`crate::paths::sync_agent_beside`]), on the native platform, when it is there.
+//! It is supervised as the UI host is ([`supervise_by_exit`]): status 0 (no project configured,
+//! or nothing to do) and [`EXIT_USAGE`] end its supervision, other ends start it again after the
+//! backoff. Its standard input is a pipe this supervisor holds ([`Program::hold_stdin`]): when the
+//! supervisor ends, however it ends, the agent sees the pipe close and exits, so no agent
+//! outlives the service it syncs.
+//!
 //! # Hook points
 //!
-//! - **Sync agent.** §3.2 has the supervisor start and restart `iamb-sync` too. It will be
-//!   supervised as the UI host is ([`supervise_by_exit`]).
 //! - **Updates** (ADR-0023): the UI host will ask the supervisor, over a private pipe with the
 //!   peer verification of ADR-0006, to stop the worker and to start it again.
 
@@ -170,6 +178,9 @@ pub struct SupervisorConfig {
     /// The UI host to start and supervise by its exit (module docs, "The UI host"); none by
     /// default.
     pub ui_host: Option<Program>,
+    /// The sync agent to start and supervise by its exit (module docs, "The sync agent"); none
+    /// by default.
+    pub sync_agent: Option<Program>,
 }
 
 /// A program the supervisor starts: its executable and arguments, and how its end is read
@@ -185,6 +196,10 @@ pub struct Program {
     /// `exe` is a launcher that starts the program through the system and waits for it
     /// (`open -W`): its exit status is not the program's, so only the marker tells a quit.
     pub launcher: bool,
+    /// The program's standard input is a pipe the supervisor holds open while the program
+    /// runs: it ends when the supervisor ends, however it ends (a crash too), and the program
+    /// exits then (the sync agent's `--lifeline-stdin`).
+    pub hold_stdin: bool,
 }
 
 impl Program {
@@ -196,6 +211,7 @@ impl Program {
             args,
             quit_marker: None,
             launcher: false,
+            hold_stdin: false,
         }
     }
 }
@@ -278,6 +294,7 @@ impl SupervisorConfig {
             backoff: BACKOFF.to_vec(),
             healthy_after: HEALTHY_AFTER,
             ui_host: None,
+            sync_agent: None,
         }
     }
 }
@@ -487,6 +504,23 @@ fn start_ui_host(program: Program, cfg: &SupervisorConfig, log: &Arc<Logger>) {
     }
 }
 
+/// Supervises the sync agent on a thread of its own (module docs, "The sync agent").
+fn start_sync_agent(program: Program, cfg: &SupervisorConfig, log: &Arc<Logger>) {
+    let backoff = cfg.backoff.clone();
+    let healthy_after = cfg.healthy_after;
+    let thread_log = Arc::clone(log);
+    if let Err(e) = thread::Builder::new()
+        .name("iamb-sync-agent".to_owned())
+        .spawn(move || {
+            let end =
+                supervise_by_exit("sync agent", &program, &backoff, healthy_after, &thread_log);
+            thread_log.info(format_args!("the sync agent is not started again: {end:?}"));
+        })
+    {
+        log.error(format_args!("cannot supervise the sync agent: {e}"));
+    }
+}
+
 /// Starts `program` and starts it again after an abnormal end, with the backoff `schedule`,
 /// until one of the ends of [`UiHostEnd`] (module docs, "The UI host"), which it returns.
 /// `name` is for the log.
@@ -506,7 +540,11 @@ pub fn supervise_by_exit(
         let started = Instant::now();
         let spawned = Command::new(&program.exe)
             .args(&program.args)
-            .stdin(Stdio::null())
+            .stdin(if program.hold_stdin {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::null())
             .stderr(Stdio::inherit())
             .spawn();
@@ -514,6 +552,8 @@ pub fn supervise_by_exit(
             Ok(mut child) => {
                 let pid = child.id();
                 log.info(format_args!("{name} started: pid {pid}"));
+                // Held here while the child runs: `wait` would close it.
+                let _lifeline = child.stdin.take();
                 match child.wait() {
                     Ok(status) => Some((pid, status)),
                     Err(e) => {
@@ -591,7 +631,9 @@ pub fn run(cfg: &SupervisorConfig, log: &Arc<Logger>) -> io::Result<Outcome> {
     if let Some(ui) = &cfg.ui_host {
         start_ui_host(ui.clone(), cfg, log);
     }
-    // Hook point: start the sync agent here once it exists (module docs).
+    if let Some(agent) = &cfg.sync_agent {
+        start_sync_agent(agent.clone(), cfg, log);
+    }
     let mut failures = 0_usize;
     let mut attempt = 0_u64;
     loop {
@@ -786,7 +828,25 @@ mod tests {
             args: Vec::new(),
             quit_marker: Some(dir.join("desktop.quit")),
             launcher: false,
+            hold_stdin: false,
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_held_stdin_is_an_open_pipe_while_the_program_runs() {
+        let _serial = serial();
+        let dir = tempfile::tempdir().expect("tempdir");
+        // That the pipe stays open until the supervisor ends is `iamb-sync`'s binary test.
+        let mut program = script(dir.path(), "[ -p /dev/stdin ] || exit 3\nexit 0");
+        program.quit_marker = None;
+        program.hold_stdin = true;
+        assert_eq!(supervised(&program, dir.path()), (UiHostEnd::Quit, 1));
+        // Without it, standard input is no pipe.
+        program.hold_stdin = false;
+        let log = Logger::open(&dir.path().join("logs"), "test");
+        let end = supervise_by_exit("agent", &program, &[Duration::ZERO; 5], HEALTHY_AFTER, &log);
+        assert_ne!(end, UiHostEnd::Quit);
     }
 
     #[cfg(unix)]

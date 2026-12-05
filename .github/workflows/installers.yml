@@ -6,7 +6,10 @@
 # - build: one job per OS builds the installer: a universal (Apple silicon + Intel) Iamb.app in a
 #   .dmg on macOS, a per-user NSIS setup.exe on Windows (ADR-0030; the Linux .deb is off). The service
 #   ships inside each: as the helper app Iamb.app/Contents/Library/LoginItems/Iamb Service.app
-#   on macOS (ADR-0021), as iamb-service(.exe) next to iamb-desktop(.exe) elsewhere.
+#   on macOS (ADR-0021), as iamb-service(.exe) next to iamb-desktop(.exe) elsewhere. The sync
+#   agent iamb-sync(.exe) ships beside iamb-service in each, with the project's URL and public key
+#   built in from the repository variables IAMB_PROJECT_URL and IAMB_PROJECT_KEY (without them it
+#   does not sync, and says so in the supervisor's log).
 # - smoke: one job per OS, on a fresh runner that never built anything, installs that
 #   installer silently, checks the installed files and versions, starts the installed app,
 #   checks signatures when the build is signed, uninstalls, and checks that it is gone.
@@ -144,6 +147,9 @@ jobs:
           # The signer every peer must have, compiled in (the installed-binary check; empty, and
           # so read at run time, for an unsigned build).
           IAMB_SIGNER_TEAM: ${{ steps.signing.outputs.mode == 'developer-id' && secrets.APPLE_TEAM_ID || '' }}
+          # Built into the sync agent (see the top of this file).
+          IAMB_PROJECT_URL: ${{ vars.IAMB_PROJECT_URL }}
+          IAMB_PROJECT_KEY: ${{ vars.IAMB_PROJECT_KEY }}
         run: apps/desktop/release/macos/build-helper.sh "${{ steps.version.outputs.version }}"
       # Gone before the bundler runs, which imports the certificate into a keychain of its own: two
       # keychains with the same identity in the search list would make codesign's choice ambiguous.
@@ -225,15 +231,21 @@ jobs:
           Write-Host "Windows signing prepared ($env:MODE)."
       # ---- Windows and Linux: the service as a sidecar next to the UI host ------------------
       # Built with `-p iamb-service` alone, as it ships (ADR-0008, check 4), and staged under
-      # the name the bundler expects (`externalBin` in release/tauri.<os>.json).
-      - name: Build and stage the service (Windows, Linux)
+      # the name the bundler expects (`externalBin` in release/tauri.<os>.json). The sync agent
+      # is built on its own too, so its network crates never reach the service.
+      - name: Build and stage the service and the sync agent (Windows, Linux)
         if: runner.os != 'macOS'
+        env:
+          IAMB_PROJECT_URL: ${{ vars.IAMB_PROJECT_URL }}
+          IAMB_PROJECT_KEY: ${{ vars.IAMB_PROJECT_KEY }}
         run: |
           cargo build -p iamb-service --release --locked
+          cargo build -p iamb-sync --release --locked --bin iamb-sync
           triple="$(rustc -vV | sed -n 's/^host: //p')"
           ext=""; [ "$RUNNER_OS" = Windows ] && ext=".exe"
           mkdir -p apps/desktop/release/out
           cp "target/release/iamb-service$ext" "apps/desktop/release/out/iamb-service-$triple$ext"
+          cp "target/release/iamb-sync$ext" "apps/desktop/release/out/iamb-sync-$triple$ext"
           "apps/desktop/release/out/iamb-service-$triple$ext" --version
 
       - name: Build the installer (Windows)

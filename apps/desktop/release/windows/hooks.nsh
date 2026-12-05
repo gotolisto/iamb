@@ -21,11 +21,15 @@
 
 !macro IAMB_STOP_SERVICE
   ; Without administrator rights only this user's processes can be stopped; /T takes the
-  ; worker the supervisor started with it. Nothing running is not an error.
+  ; worker and the sync agent the supervisor started with it (the agent also exits on its own
+  ; when the supervisor's pipe closes; the second line catches one that outlived it). Nothing
+  ; running is not an error.
   Push $0
   nsExec::Exec 'taskkill /F /T /IM iamb-service.exe'
-  Pop $0
-  Pop $0
+  Pop $0 ; its exit code
+  nsExec::Exec 'taskkill /F /IM iamb-sync.exe'
+  Pop $0 ; its exit code
+  Pop $0 ; the saved $0
   Sleep 500
 !macroend
 
