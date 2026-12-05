@@ -40,3 +40,4 @@ See the [architecture document](../architecture.md) for how they fit together.
 | [ADR-0033](0033-case-distinct-abbreviations.md) | Snippets whose case must match exactly may differ from one another only in case; the claim key (proposed) |
 | [ADR-0034](0034-android-ffi-unsafe.md) | The phone keyboards' bindings (`iamb-ffi`) may allow documented `unsafe`, under the OS crates' lint table |
 | [ADR-0035](0035-android-accessibility-expansion.md) | On Android, snippets expand with any keyboard through an Accessibility service that reads only the edited field, never password fields, and keeps nothing |
+| [ADR-0036](0036-android-sync.md) | On Android, sync runs in its own process and the keyboard's process has no network code; an empty push wakes it to sync; sign-in returns through the app's own address |
