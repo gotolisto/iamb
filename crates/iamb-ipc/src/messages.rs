@@ -1236,7 +1236,8 @@ pub enum RequestBody {
     },
     /// The store's sync state. → [`ResponseBody::SyncState`]
     SyncState {},
-    /// Records the account, its personal profile and the device id. → [`ResponseBody::Done`]
+    /// Records the account, its personal profile and the device id; on a library that belongs to
+    /// no account yet, adopts it first (D9). → [`ResponseBody::Done`]
     SetAccount {
         /// The account.
         user: Id,

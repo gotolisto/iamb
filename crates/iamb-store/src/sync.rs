@@ -1819,7 +1819,8 @@ impl Store {
     /// change are removed; those with one, and the folders above them, are left alone. In a new
     /// epoch a row held above its line that the device may write is queued again instead, and the
     /// answer is the list of access removals the restore lost. A resync of everything ends what a
-    /// sign-out had set aside (D14).
+    /// sign-out had set aside (D14), and merges a library adopted at the first sign-in into the
+    /// account's (D9 step 3, [`Self::adopt_merge`]).
     ///
     /// # Errors
     ///
@@ -2022,6 +2023,15 @@ impl Store {
         cleanup_unused(&tx)?;
         if let Some(p) = position {
             set_position(&tx, Some(p), now)?;
+        }
+        // D9 step 3: the resync after an adoption has brought the account's library; the merge
+        // is in the same transaction, so the phase cannot outlive the resync that ends it.
+        let adopting: Option<String> =
+            tx.query_row("SELECT adoption FROM sync_state WHERE id = 1", [], |r| {
+                r.get(0)
+            })?;
+        if scope.is_none() && adopting.is_some() {
+            merge_adopted(&tx, now)?;
         }
         tx.commit()?;
         Ok(lost_calls)
@@ -2398,6 +2408,28 @@ impl Store {
         Ok(true)
     }
 
+    /// What the agent records after its first `hello` with an account: on a library that belongs
+    /// to no account yet, the library is adopted ([`Self::adopt`], D9 step 1) and merged at the end
+    /// of the resync that follows ([`Self::reconcile_end`]); otherwise the ids are recorded
+    /// ([`Self::set_account`]).
+    ///
+    /// # Errors
+    ///
+    /// `SQLite` errors.
+    pub fn account_hello(
+        &mut self,
+        user: Id,
+        personal: Id,
+        device: Id,
+        now: Timestamp,
+    ) -> Result<(), StoreError> {
+        if self.sync_info()?.account.is_none() {
+            self.adopt(user, personal, device, now)
+        } else {
+            self.set_account(user, personal, device)
+        }
+    }
+
     /// The first sign-in on a device (D9 step 1): the local library becomes the account's.
     ///
     /// # Errors
@@ -2517,96 +2549,7 @@ impl Store {
     /// `SQLite` errors.
     pub fn adopt_merge(&mut self, now: Timestamp) -> Result<(), StoreError> {
         let tx = self.sync_tx()?;
-        tx.execute_batch("PRAGMA defer_foreign_keys = ON")?;
-        // Folders, top down.
-        loop {
-            let pair: Option<(Id, Id)> = tx
-                .query_row(
-                    "SELECT l.id, a.id FROM folder l JOIN folder a
-                       ON a.profile_id = l.profile_id AND a.name = l.name AND a.id <> l.id
-                      AND (a.parent_id IS l.parent_id) AND a.rev > 0 AND a.deleted_at IS NULL
-                     WHERE l.rev = 0 AND l.deleted_at IS NULL
-                     ORDER BY l.id LIMIT 1",
-                    [],
-                    |r| Ok((id_at(r, 0)?, id_at(r, 1)?)),
-                )
-                .optional()?;
-            let Some((local, target)) = pair else { break };
-            tx.execute(
-                "UPDATE folder SET parent_id = ?1 WHERE parent_id = ?2",
-                params![target.as_bytes(), local.as_bytes()],
-            )?;
-            tx.execute(
-                "UPDATE snippet SET folder_id = ?1 WHERE folder_id = ?2",
-                params![target.as_bytes(), local.as_bytes()],
-            )?;
-            // The moved rows are changes like any other.
-            for s in ids_where(
-                &tx,
-                "SELECT id FROM snippet WHERE folder_id = ?1 AND rev = 0",
-                target,
-            )? {
-                let key = RowRef {
-                    kind: RowKind::Snippet,
-                    id: s,
-                };
-                if !has_entries(&tx, key)? {
-                    ops::outbox_push(&tx, EntityKind::Snippet, s, crate::OutboxOp::Put, 0, now)?;
-                }
-            }
-            let key = RowRef {
-                kind: RowKind::Folder,
-                id: local,
-            };
-            delete_row_entries(&tx, key)?;
-            hard_delete(&tx, key)?;
-        }
-        // Tags.
-        loop {
-            let pair: Option<(Id, Id)> = tx
-                .query_row(
-                    "SELECT l.id, a.id FROM tag l JOIN tag a
-                       ON a.profile_id = l.profile_id AND a.name = l.name AND a.id <> l.id
-                      AND a.rev > 0 AND a.deleted_at IS NULL
-                     WHERE l.rev = 0 AND l.deleted_at IS NULL ORDER BY l.id LIMIT 1",
-                    [],
-                    |r| Ok((id_at(r, 0)?, id_at(r, 1)?)),
-                )
-                .optional()?;
-            let Some((local, target)) = pair else { break };
-            tx.execute(
-                "UPDATE snippet_tag SET tag_id = ?1 WHERE tag_id = ?2",
-                params![target.as_bytes(), local.as_bytes()],
-            )?;
-            let key = RowRef {
-                kind: RowKind::Tag,
-                id: local,
-            };
-            delete_row_entries(&tx, key)?;
-            hard_delete(&tx, key)?;
-        }
-        // Snippets equal to one of the same folder.
-        let dups = {
-            let mut stmt = tx.prepare_cached(
-                "SELECT l.id FROM snippet l JOIN snippet a
-                   ON a.folder_id = l.folder_id AND a.id <> l.id AND a.rev > 0 AND a.deleted_at IS NULL
-                  AND a.abbreviation = l.abbreviation AND a.label = l.label AND a.kind = l.kind
-                  AND a.body = l.body AND a.trigger_mode = l.trigger_mode AND a.case_mode = l.case_mode
-                  AND a.word_start = l.word_start AND a.enabled = l.enabled
-                 WHERE l.rev = 0 AND l.deleted_at IS NULL",
-            )?;
-            let rows = stmt.query_map([], |r| id_at(r, 0))?;
-            rows.collect::<Result<Vec<_>, _>>()?
-        };
-        for s in dups {
-            let key = RowRef {
-                kind: RowKind::Snippet,
-                id: s,
-            };
-            delete_row_entries(&tx, key)?;
-            hard_delete(&tx, key)?;
-        }
-        tx.execute("UPDATE sync_state SET adoption = NULL WHERE id = 1", [])?;
+        merge_adopted(&tx, now)?;
         tx.commit()?;
         Ok(())
     }
@@ -2971,4 +2914,101 @@ fn read_access_removals(conn: &Connection) -> Result<Vec<AccessRemoval>, StoreEr
 #[must_use]
 pub const fn is_group(kind: ProfileKind) -> bool {
     !matches!(kind, ProfileKind::Personal)
+}
+
+/// D9 step 3 in `tx`: a never-synced local folder with the name and parent of a folder of the
+/// account gives its content to it and is dropped; a local tag with the name of an account tag
+/// likewise; a local snippet equal to one of the same folder is dropped. Clears the phase.
+fn merge_adopted(tx: &Transaction<'_>, now: Timestamp) -> Result<(), StoreError> {
+    tx.execute_batch("PRAGMA defer_foreign_keys = ON")?;
+    // Folders, top down.
+    loop {
+        let pair: Option<(Id, Id)> = tx
+            .query_row(
+                "SELECT l.id, a.id FROM folder l JOIN folder a
+                   ON a.profile_id = l.profile_id AND a.name = l.name AND a.id <> l.id
+                  AND (a.parent_id IS l.parent_id) AND a.rev > 0 AND a.deleted_at IS NULL
+                 WHERE l.rev = 0 AND l.deleted_at IS NULL
+                 ORDER BY l.id LIMIT 1",
+                [],
+                |r| Ok((id_at(r, 0)?, id_at(r, 1)?)),
+            )
+            .optional()?;
+        let Some((local, target)) = pair else { break };
+        tx.execute(
+            "UPDATE folder SET parent_id = ?1 WHERE parent_id = ?2",
+            params![target.as_bytes(), local.as_bytes()],
+        )?;
+        tx.execute(
+            "UPDATE snippet SET folder_id = ?1 WHERE folder_id = ?2",
+            params![target.as_bytes(), local.as_bytes()],
+        )?;
+        // The moved rows are changes like any other.
+        for s in ids_where(
+            tx,
+            "SELECT id FROM snippet WHERE folder_id = ?1 AND rev = 0",
+            target,
+        )? {
+            let key = RowRef {
+                kind: RowKind::Snippet,
+                id: s,
+            };
+            if !has_entries(tx, key)? {
+                ops::outbox_push(tx, EntityKind::Snippet, s, crate::OutboxOp::Put, 0, now)?;
+            }
+        }
+        let key = RowRef {
+            kind: RowKind::Folder,
+            id: local,
+        };
+        delete_row_entries(tx, key)?;
+        hard_delete(tx, key)?;
+    }
+    // Tags.
+    loop {
+        let pair: Option<(Id, Id)> = tx
+            .query_row(
+                "SELECT l.id, a.id FROM tag l JOIN tag a
+                   ON a.profile_id = l.profile_id AND a.name = l.name AND a.id <> l.id
+                  AND a.rev > 0 AND a.deleted_at IS NULL
+                 WHERE l.rev = 0 AND l.deleted_at IS NULL ORDER BY l.id LIMIT 1",
+                [],
+                |r| Ok((id_at(r, 0)?, id_at(r, 1)?)),
+            )
+            .optional()?;
+        let Some((local, target)) = pair else { break };
+        tx.execute(
+            "UPDATE snippet_tag SET tag_id = ?1 WHERE tag_id = ?2",
+            params![target.as_bytes(), local.as_bytes()],
+        )?;
+        let key = RowRef {
+            kind: RowKind::Tag,
+            id: local,
+        };
+        delete_row_entries(tx, key)?;
+        hard_delete(tx, key)?;
+    }
+    // Snippets equal to one of the same folder.
+    let dups = {
+        let mut stmt = tx.prepare_cached(
+            "SELECT l.id FROM snippet l JOIN snippet a
+               ON a.folder_id = l.folder_id AND a.id <> l.id AND a.rev > 0 AND a.deleted_at IS NULL
+              AND a.abbreviation = l.abbreviation AND a.label = l.label AND a.kind = l.kind
+              AND a.body = l.body AND a.trigger_mode = l.trigger_mode AND a.case_mode = l.case_mode
+              AND a.word_start = l.word_start AND a.enabled = l.enabled
+             WHERE l.rev = 0 AND l.deleted_at IS NULL",
+        )?;
+        let rows = stmt.query_map([], |r| id_at(r, 0))?;
+        rows.collect::<Result<Vec<_>, _>>()?
+    };
+    for s in dups {
+        let key = RowRef {
+            kind: RowKind::Snippet,
+            id: s,
+        };
+        delete_row_entries(tx, key)?;
+        hard_delete(tx, key)?;
+    }
+    tx.execute("UPDATE sync_state SET adoption = NULL WHERE id = 1", [])?;
+    Ok(())
 }

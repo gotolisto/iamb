@@ -19,6 +19,10 @@ Iamb's sync server. They are encrypted on the way and on disk, but the server an
 run it can read them. What you type, fill-in values, usage counts, settings and your clipboard are
 never sent. See [Privacy](privacy.md#what-leaves-your-computer).
 
+The snippets already on this computer join your account when you sign in, and arrive on your
+other devices. If two devices each had a folder of the same name at the top, they become one
+folder, and a snippet that is exactly the same in both is kept once.
+
 ## While signed in
 
 **Settings → Account** shows the address you signed in with and when the last sync finished.

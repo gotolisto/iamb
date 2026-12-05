@@ -777,3 +777,38 @@ fn a_dead_hook_is_reinstalled_and_a_lasting_one_ends_the_worker() {
     );
     let _ = h.os.self_test(Duration::from_millis(1));
 }
+
+/// D9 through the service: the agent's first `SetAccount` on a library that belongs to no account
+/// adopts it, so what was made before signing in is the account's and is sent after the resync.
+#[test]
+fn the_first_set_account_adopts_the_library() {
+    use iamb_core::sync::Adoption;
+
+    let h = Harness::start(LIBRARY);
+    let mut sync = h.client(Role::Sync);
+    let (user, personal, device) = (id(201), id(202), id(203));
+    let answer = sync.call(RequestBody::SetAccount {
+        user,
+        personal_profile: personal,
+        device,
+    });
+    assert!(matches!(answer, Ok(ResponseBody::Done {})), "{answer:?}");
+    let Ok(ResponseBody::SyncState { info }) = sync.call(RequestBody::SyncState {}) else {
+        panic!("no sync state");
+    };
+    assert_eq!(info.account, Some(user));
+    assert_eq!(info.personal_profile, Some(personal));
+    assert_eq!(info.adoption, Some(Adoption::Adopted));
+    drop(sync);
+
+    let dir = h.stop();
+    let store = Store::open(dir.path()).expect("store free after stop");
+    let folders = store
+        .list_folders(iamb_store::ListOptions::LIVE)
+        .expect("folders");
+    assert!(!folders.is_empty());
+    assert!(
+        folders.iter().all(|f| f.profile_id == personal),
+        "every folder moved to the account's personal profile"
+    );
+}

@@ -73,7 +73,9 @@ pub(crate) fn handle(shared: &Shared, body: RequestBody) -> Result<Answer, Reque
             personal_profile,
             device,
         } => done(on_store(shared, move |ctx| {
-            ctx.store.set_account(user, personal_profile, device)
+            // The first sign-in adopts the library that is here (D9).
+            ctx.store
+                .account_hello(user, personal_profile, device, clock::timestamp())
         })),
         RequestBody::SetDeviceId { device } => {
             done(on_store(shared, move |ctx| ctx.store.set_device_id(device)))
