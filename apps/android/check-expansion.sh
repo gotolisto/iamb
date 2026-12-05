@@ -11,7 +11,7 @@ work="$root/target/android-check"
 mkdir -p "$work"
 
 jna="$work/jna-5.17.0.jar"
-[ -s "$jna" ] || curl -sfL -o "$jna" https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar
+[ -s "$jna" ] || curl -sfL --retry 4 --retry-delay 5 --retry-all-errors -o "$jna" https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar
 
 src="$here/app/src/main/java"
 kotlinc -nowarn -jvm-target 17 -cp "$jna" -d "$work/classes.jar" \
