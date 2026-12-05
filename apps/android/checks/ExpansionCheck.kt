@@ -67,6 +67,27 @@ fun main() {
     e.reload(lib)
     check("after a reload", service(e, "ty ")?.text == "thank you ", service(e, "ty "))
 
+    // The editor (EditorActivity): save, refuse a taken abbreviation, change, delete; the engine follows on reload.
+    val root = lib.folders().first().id
+    fun draft(id: String?, abbreviation: String, body: String) =
+        uniffi.iamb_ffi.SnippetDraft(id, root, abbreviation, "", body, true)
+    val saved = lib.saveSnippet(draft(null, "addr", "1 Main Street"))
+    check("editor: saves a new snippet", saved is uniffi.iamb_ffi.SaveOutcome.Saved, saved)
+    val id = (saved as? uniffi.iamb_ffi.SaveOutcome.Saved)?.id
+    val taken = lib.saveSnippet(draft(null, "BRB", "other"))
+    check(
+        "editor: a taken abbreviation is refused",
+        (taken as? uniffi.iamb_ffi.SaveOutcome.Refused)?.problem is uniffi.iamb_ffi.AbbreviationProblem.Taken,
+        taken,
+    )
+    check("editor: spaces are refused", lib.abbreviationProblem("a b", root, null) == uniffi.iamb_ffi.AbbreviationProblem.Spaces)
+    lib.saveSnippet(draft(id, "addr", "2 Side Street"))
+    e.reload(lib)
+    check("editor: a change expands", service(e, "addr ")?.text == "2 Side Street ", service(e, "addr "))
+    lib.deleteSnippet(id ?: "")
+    e.reload(lib)
+    check("editor: a deleted snippet no longer expands", service(e, "addr ") == null, service(e, "addr "))
+
     e.close()
     lib.close()
     dir.deleteRecursively()

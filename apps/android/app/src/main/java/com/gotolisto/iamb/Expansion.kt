@@ -11,6 +11,13 @@ import uniffi.iamb_ffi.ImeEngine
  */
 object Expansion {
 
+    /**
+     * The mark on the fields of Iamb's own editor (architecture: keys typed into Iamb's own windows are not
+     * expanded). The keyboard reads it from the field's private IME options, the Accessibility service from the
+     * field's accessibility extras; both expand nothing there.
+     */
+    const val NO_EXPAND = "com.gotolisto.iamb.noExpand"
+
     /** The longest run of characters fed to the engine: its buffer (64) and a delimiter (ADR-0012). */
     const val MAX_TAIL = 65
 

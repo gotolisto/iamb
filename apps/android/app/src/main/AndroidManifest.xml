@@ -27,6 +27,19 @@
             </intent-filter>
         </activity>
 
+        <!-- The library and the snippet editor: they write library.db, never the network (ADR-0036 point 3). -->
+        <activity
+            android:name=".LibraryActivity"
+            android:exported="false"
+            android:label="Library"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".EditorActivity"
+            android:exported="false"
+            android:label="Snippet"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- "Iamb" in the text menu next to Copy and Paste: no special permission. -->
         <activity
             android:name=".TextMenuActivity"

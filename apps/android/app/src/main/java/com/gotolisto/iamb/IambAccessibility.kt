@@ -64,6 +64,8 @@ class IambAccessibility : AccessibilityService() {
         val node = event.source ?: return
         if (!node.isEditable || node.isPassword) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText) return
+        // Iamb's own editor, where abbreviations are written: nothing expands there.
+        if (event.packageName == packageName && node.extras.getBoolean(Expansion.NO_EXPAND)) return
         val text = node.text?.toString() ?: return
 
         val own = ownEdit

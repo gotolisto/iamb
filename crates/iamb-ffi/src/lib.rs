@@ -41,8 +41,10 @@ use iamb_core::engine::{
 };
 use iamb_core::model::{Abbreviation, Id, Snippet, SyncMeta, Timestamp};
 
+mod editing;
 mod library;
 
+pub use editing::{AbbreviationProblem, LibraryFolder, SaveOutcome, SnippetDetail, SnippetDraft};
 pub use library::{ImportFormat, ImportResult, LibrarySnippet, SnippetLibrary};
 
 uniffi::setup_scaffolding!();
@@ -104,6 +106,8 @@ pub enum FfiError {
     Library(String),
     /// A library file could not be imported; nothing was written (the message says why).
     Import(String),
+    /// What the call refers to is not in the library (deleted meanwhile, maybe on another device).
+    NotFound(String),
 }
 
 impl std::error::Error for FfiError {}
@@ -114,6 +118,7 @@ impl std::fmt::Display for FfiError {
             Self::BadAbbreviation(a) => write!(f, "bad abbreviation: {a}"),
             Self::Library(m) => write!(f, "library: {m}"),
             Self::Import(m) => write!(f, "import: {m}"),
+            Self::NotFound(m) => write!(f, "not found: {m}"),
         }
     }
 }

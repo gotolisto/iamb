@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     private lateinit var chooseStep: Step
     private lateinit var snippetList: LinearLayout
     private lateinit var importButton: Button
+    private lateinit var libraryButton: Button
     private lateinit var examplesButton: Button
     private var stopListening: (() -> Unit)? = null
 
@@ -109,6 +110,17 @@ class MainActivity : Activity() {
         column.addView(heading("Your snippets"))
         snippetList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(snippetList)
+        libraryButton = Button(this).apply {
+            text = "Open the library"
+            isAllCaps = false
+            setOnClickListener { startActivity(Intent(this@MainActivity, LibraryActivity::class.java)) }
+        }
+        column.addView(libraryButton, wrap())
+        column.addView(Button(this).apply {
+            text = "New snippet"
+            isAllCaps = false
+            setOnClickListener { startActivity(Intent(this@MainActivity, EditorActivity::class.java)) }
+        }, wrap())
         importButton = Button(this).apply {
             text = "Import a library file…"
             isAllCaps = false
@@ -198,17 +210,28 @@ class MainActivity : Activity() {
             problem != null -> snippetList.addView(text("The library could not be read: $problem", 15f, color = muted))
             list == null -> snippetList.addView(text("Reading the library…", 15f, color = muted))
             list.isEmpty() -> snippetList.addView(text(
-                "No snippets on this phone yet. Import the library file you exported on a computer, or start with " +
+                "No snippets on this phone yet. Write one with New snippet, import the library file you exported on a computer, or start with " +
                     "four examples (brb, omw, dd, sig) that you can delete later.",
                 15f,
             ))
-            else -> for (s in list) snippetList.addView(row(s))
+            else -> {
+                // The first few here; all of them, by folder and with search, in the library.
+                for (s in list.take(SHOWN)) snippetList.addView(row(s))
+                if (list.size > SHOWN) snippetList.addView(text("and ${list.size - SHOWN} more", 14f, color = muted))
+            }
         }
         examplesButton.visibility = if (list != null && list.isEmpty()) View.VISIBLE else View.GONE
+        libraryButton.text = if (list.isNullOrEmpty()) "Open the library" else "Open the library (${list.size})"
     }
 
     private fun row(s: LibrarySnippet): View {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6f), 0, dp(6f)) }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6f), 0, dp(6f))
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, EditorActivity::class.java).putExtra(EditorActivity.SNIPPET, s.id))
+            }
+        }
         row.addView(text(s.abbreviation, 16f, bold = true, color = if (s.enabled) accent else muted).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             minWidth = dp(56f)
@@ -461,5 +484,8 @@ class MainActivity : Activity() {
     private companion object {
         const val TAG = "IambMain"
         const val PICK_FILE = 1
+
+        /** How many snippets this screen lists before "and N more". */
+        const val SHOWN = 5
     }
 }

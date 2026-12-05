@@ -9,6 +9,7 @@ import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import uniffi.iamb_ffi.ImeEngine
+import uniffi.iamb_ffi.LibraryFolder
 import uniffi.iamb_ffi.LibrarySnippet
 import uniffi.iamb_ffi.SnippetLibrary
 import com.gotolisto.iamb.sync.SyncRequests
@@ -39,6 +40,11 @@ object Library {
     var snippets: List<LibrarySnippet>? = null
         private set
 
+    /** The personal folders as last read, as a tree (each folder before its sub-folders); empty until then. */
+    @Volatile
+    var folders: List<LibraryFolder> = emptyList()
+        private set
+
     /** Why the library could not be read the last time, or null. */
     @Volatile
     var problem: String? = null
@@ -55,7 +61,7 @@ object Library {
                 changed(context)
             }
 
-    /** The library was changed here (an import, an edit): read it again, and sync the change if signed in. */
+    /** The library was changed here (an import, an edit, a deletion): read it again, and sync the change if signed in. */
     fun edited(context: Context) {
         changed(context)
         SyncRequests.soon(context.applicationContext)
@@ -72,6 +78,7 @@ object Library {
         val lib = get(context)
         io.execute {
             try {
+                folders = lib.folders()
                 snippets = lib.snippets()
                 problem = null
             } catch (t: Throwable) {
