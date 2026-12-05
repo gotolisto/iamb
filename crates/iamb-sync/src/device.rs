@@ -38,8 +38,9 @@ pub trait Device {
     ///
     /// [`DeviceError`].
     fn info(&mut self) -> DeviceResult<SyncInfo>;
-    /// Records the account, its personal profile and the device id of a library that is the
-    /// account's already.
+    /// Records the account, its personal profile and the device id. On a library that belongs to
+    /// no account yet, the library is adopted into the account (D9): pushing waits until the resync
+    /// that follows has merged it.
     ///
     /// # Errors
     ///

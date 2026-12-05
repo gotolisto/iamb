@@ -410,3 +410,59 @@ fn a_request_undone_by_one_op_sends_the_others_and_blocks_that_one() -> TestResu
     assert_eq!(blocked[0].1, "invalid");
     Ok(())
 }
+
+/// D9: a library made before the first sign-in becomes the account's. Both devices had a root
+/// folder of the same name made locally: after both sign in there is one, holding both snippets,
+/// and each device holds both.
+#[test]
+fn the_library_made_before_signing_in_is_adopted() -> TestResult {
+    use iamb_store::personal::{ROOT_FOLDER, ensure_personal_profile, reference_set};
+
+    let server = Rc::new(RefCell::new(Server::new(T0, 3)));
+    let (user, personal, s1) = server.borrow_mut().add_user("ines@example.com");
+    let s2 = server.borrow_mut().add_session();
+    let mut a = device(&server, user, s1, 11)?;
+    let mut b = device(&server, user, s2, 22)?;
+    let mut next = ids(77);
+    for (d, abbreviation) in [(&mut a, "brb"), (&mut b, "omw")] {
+        let profile = ensure_personal_profile(store(d), &mut next, Timestamp(T0))?;
+        let root = store(d)
+            .list_folders(iamb_store::ListOptions::LIVE)?
+            .into_iter()
+            .find(|f| f.profile_id == profile)
+            .ok_or("no root folder")?;
+        let snippet = Snippet::new_defaults(
+            SyncMeta::new(next(), Timestamp(T0)),
+            root.meta.id,
+            Abbreviation::new(abbreviation)?,
+            "",
+            "text",
+            None,
+        );
+        store(d).put(&snippet, Timestamp(T0))?;
+    }
+
+    a.agent.sync()?;
+    b.agent.sync()?;
+    a.agent.sync()?;
+    for d in [&mut a, &mut b] {
+        let info = store(d).sync_info()?;
+        assert_eq!(info.adoption, None, "the merge is done");
+        assert_eq!(info.personal_profile, Some(personal));
+        let profile = ensure_personal_profile(store(d), &mut next, Timestamp(T0))?;
+        assert_eq!(profile, personal, "one personal profile, the account's");
+        let roots: Vec<Folder> = store(d)
+            .list_folders(iamb_store::ListOptions::LIVE)?
+            .into_iter()
+            .filter(|f| f.profile_id == personal && f.parent_id.is_none())
+            .collect();
+        assert_eq!(roots.len(), 1, "the two root folders became one");
+        assert_eq!(roots[0].name, ROOT_FOLDER);
+        let (snippets, _) = reference_set(store(d), personal)?;
+        let mut names: Vec<&str> = snippets.iter().map(|s| s.abbreviation.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["brb", "omw"]);
+    }
+    assert_eq!(server.borrow().violations, Vec::<String>::new());
+    Ok(())
+}

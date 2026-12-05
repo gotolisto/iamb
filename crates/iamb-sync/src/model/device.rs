@@ -54,8 +54,9 @@ impl Device for StoreDevice {
     }
 
     fn set_account(&mut self, user: Id, personal_profile: Id, device: Id) -> DeviceResult<()> {
+        let now = self.now();
         self.store
-            .set_account(user, personal_profile, device)
+            .account_hello(user, personal_profile, device, now)
             .map_err(e)
     }
 
