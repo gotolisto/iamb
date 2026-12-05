@@ -13,12 +13,28 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.gotolisto.iamb.sync.SyncRequests
 
 /**
  * What the library and editor screens share: the app's colours, text and buttons made in code (no AndroidX, no
  * layout files, like the rest of the app), and a scrolling column drawn edge to edge.
  */
 internal open class Screen : Activity() {
+
+    /** Ends holding the live channel (ADR-0036 point 4); see [onStart]. */
+    private var unbindLive: () -> Unit = {}
+
+    /** While this screen shows, the ":sync" process holds the live channel: a change elsewhere shows up here soon. */
+    override fun onStart() {
+        super.onStart()
+        unbindLive = SyncRequests.live(this)
+    }
+
+    override fun onStop() {
+        unbindLive()
+        unbindLive = {}
+        super.onStop()
+    }
 
     protected val night get() =
         resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

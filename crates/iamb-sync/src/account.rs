@@ -71,10 +71,21 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// the token came from the authentication service over TLS, and the address is only shown.
 #[must_use]
 pub fn email_of(access_token: &str) -> Option<String> {
+    claim(access_token, "email")
+}
+
+/// The `sub` claim of an access token: the account's user id, which names its live channel
+/// (`feed:<user>`). Not checked either: the server checks the token when the channel is joined.
+#[must_use]
+pub fn user_of(access_token: &str) -> Option<String> {
+    claim(access_token, "sub")
+}
+
+fn claim(access_token: &str, name: &str) -> Option<String> {
     let payload = access_token.split('.').nth(1)?;
     let bytes = URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
     let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    v.get("email")?
+    v.get(name)?
         .as_str()
         .filter(|e| !e.is_empty())
         .map(str::to_owned)

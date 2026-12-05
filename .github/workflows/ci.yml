@@ -250,6 +250,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends postgresql postgresql-contrib
       - name: Policy tests
         run: server/tests/run.sh
+      # The edge function's logic (Firebase, the database and Google are fakes), under Node.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Edge function tests
+        run: node --experimental-strip-types --no-warnings --test server/supabase/functions/push-wake/wake.test.ts
 
   # The installers and the install smoke test (docs/release.md), on demand only: a manual run
   # with `installers` ticked. Every release runs them too (release.yml). Not part of `ci-ok`, so

@@ -51,19 +51,37 @@ process runs sign-in and sync rounds and loads `libiamb_sync_ffi.so` (`crates/ia
 - `SyncJob`: a JobScheduler round 3 seconds after a change on the phone, and every 15 minutes while signed in
   and online.
 - `SyncProcess`: the agent; it refuses to load the sync library outside `:sync`.
+- `LiveService`: the live channel while a screen of the app is open. Each screen binds to it when it starts and
+  unbinds when it stops (`SyncRequests.live`); it runs a round when the channel joins and each time it says
+  something changed, so a change made on a computer shows up on the open screen within seconds.
+- `IambMessagingService` and `Push`: the push that wakes a closed app (ADR-0036 point 5). After sign-in the app
+  asks Firebase Cloud Messaging for this phone's token and sends it to the server, again when Firebase renews it;
+  sign-out removes it at the server and deletes it at Firebase. The server's message is empty but for "sync";
+  the service runs a round at once and shows nothing.
 
 `SyncRequests.kt` is what both processes share, with Android's APIs only: asking for a round, and an empty
 broadcast (to this app only) saying the library changed, after which the keyboard and the Accessibility service
-read it again. A round opens the library for each of the agent's calls, so the keyboard never waits for the
-network. `check-sync-split.sh` (in CI) checks that no main-process file touches the sync library and that the
-manifest puts every `.sync.` component, and only those, in `:sync`.
+read it again; and binding to `LiveService` by name. A round opens the library for each of the agent's calls, so
+the keyboard never waits for the network.
+
+Firebase runs only in `:sync`: the build moves every component a library declares (Firebase's receiver, services
+and start-up provider, Google Play services' activity, AndroidX's start-up provider) into `:sync`
+(`SyncProcessManifest` in `app/build.gradle.kts`). `check-sync-split.sh` (in CI) checks that no main-process file
+touches the sync library, Firebase or Google Play services, that the manifest puts every `.sync.` component, and
+only the app's own, in `:sync`, and, given the built APK's decoded manifest, that every library component is there
+too.
 
 The build gets the project from the repository variables `IAMB_PROJECT_URL` and `IAMB_PROJECT_KEY` (as the
 desktop installers). Without them the Account screen says sync is not set up. The project must allow
 `com.gotolisto.iamb:/sign-in` as a redirect URL (Supabase: Authentication, URL Configuration).
 
-Not yet: the live channel while the app is open, and the push that wakes a closed app (ADR-0036 points 4 to 6).
-Until then a change from a computer arrives within 15 minutes, or at once with **Sync now**.
+Push needs a Firebase project with an Android app whose package is `com.gotolisto.iamb`, and its values as
+repository variables: `IAMB_FIREBASE_APP_ID` (the "App ID", `1:…:android:…`), `IAMB_FIREBASE_PROJECT_ID`,
+`IAMB_FIREBASE_API_KEY` (the Android app's "Web API key" / current key) and `IAMB_FIREBASE_SENDER_ID` (the
+project number). They identify the app and are not secrets; no `google-services.json` is needed. The server side
+(the edge function and its Firebase service account) is in `server/README.md`. A build without these values has
+no push: a change from a computer arrives while the app is open, within 15 minutes otherwise, or at once with
+**Sync now**.
 
 ## The Accessibility service (ADR-0035)
 
@@ -113,20 +131,24 @@ If the engine fails to load or a call fails, the keyboard keeps typing and its t
   mode, taken and bad abbreviations refused with nothing written, delete, a snippet deleted meanwhile saved as
   new, the folder tree and folder defaults).
 - `cargo test -p iamb-sync-ffi`: sign-in with a link that comes back to the app, the token vault, sign-out
-  without an answer from the service, the library released after each call, and a round against the model of
+  without an answer from the service, the library released after each call, a round against the model of
   the server that carries snippets from the phone to a computer and back (with a library made before signing
-  in).
+  in), the push token sent to the service (after a hello, naming the device) and a refused one, and the live
+  link stopping without an account, waiting after a drop, and stopping once signed out.
+- The server's side of push: `server/tests/sql/33_push_wake.sql` and the edge function's tests
+  (`server/README.md`).
 - The **Android** workflow builds the debug APK on a clean runner: both libraries for `arm64-v8a`,
-  `armeabi-v7a` and `x86_64` (cargo-ndk), the generated Kotlin, the app compiles, the sync split is checked,
-  and `libiamb_ffi.so`, `libiamb_sync_ffi.so` and JNA's `libjnidispatch.so` are packaged.
+  `armeabi-v7a` and `x86_64` (cargo-ndk), the generated Kotlin, the app compiles, the sync split is checked in
+  the sources and in the built APK's manifest, and `libiamb_ffi.so`, `libiamb_sync_ffi.so` and JNA's
+  `libjnidispatch.so` are packaged.
 
 ## What is not verified
 
 The keyboard was tested on a Samsung phone (owner, 2026-12-03): it installs, turns on, and expands repeatedly in a
 field. The Accessibility service and the text menu have not run on a phone yet: turning the service on, its
 edits in real apps (with Gboard and Samsung Keyboard), and the text menu entry are unchecked. Sync has not
-run on a phone either: the sign-in link opening the app, the Keystore vault, and rounds against the real
-server are unchecked. The library and editor screens have not run on a phone.
+run on a phone either: the sign-in link opening the app, the Keystore vault, rounds against the real
+server, the live channel and the push are unchecked. The library and editor screens have not run on a phone.
 
 ## Get the app without Android Studio (CI build)
 
@@ -183,6 +205,7 @@ once. A Play Store release needs its own secret key, kept out of the repository.
 - Backspace right after an expansion does not put the abbreviation back.
 - Fill-in forms (`ShowForm`), waits and key presses (`{key:…}`) are dropped in `iamb-ffi`.
 - The editor has no preview, no Options (trigger, capital letters), no tags, no formatting toolbar and no
-  folder management; deleting asks first instead of offering Undo. Changes from another device arrive at the
-  next round (within 15 minutes, or Sync now) until the push and the live channel come (ADR-0036).
+  folder management; deleting asks first instead of offering Undo.
+- A phone without Google Play services gets no push: changes from another device arrive while the app is open,
+  within 15 minutes otherwise, or with Sync now. Android can hold a push while the phone sleeps deeply (Doze).
 - Not checked by a test on a device or emulator yet: everything above is compiled and unit-tested, not run.

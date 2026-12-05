@@ -42,6 +42,21 @@ class AccountActivity : Activity() {
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).toInt()
 
+    /** Ends holding the live channel (ADR-0036 point 4); see [onStart]. */
+    private var unbindLive: () -> Unit = {}
+
+    /** While this screen shows, the ":sync" process holds the live channel: a change elsewhere shows up here soon. */
+    override fun onStart() {
+        super.onStart()
+        unbindLive = SyncRequests.live(this)
+    }
+
+    override fun onStop() {
+        unbindLive()
+        unbindLive = {}
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -88,6 +103,7 @@ class AccountActivity : Activity() {
             val signedIn = agent.finishSignIn(link)
             SyncRequests.periodic(this, true)
             SyncRequests.soon(this)
+            Push.register(this)
             signedIn to "Signed in. Your snippets are syncing."
         }
         return true
@@ -213,8 +229,10 @@ class AccountActivity : Activity() {
                 run("Signing out…") { agent ->
                     SyncRequests.periodic(this, false)
                     val out = try {
+                        // The service's copy of the push token goes first (signOut), then Firebase's.
                         agent.signOut()
                     } finally {
+                        Push.forget(this)
                         SyncRequests.libraryChanged(this)
                     }
                     out to null

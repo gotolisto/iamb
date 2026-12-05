@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Sync after the user signs in (ADR-0036). Only the ":sync" process has network code: the keyboard, the
          Accessibility service and the text menu run in the main process, which never loads it. -->
@@ -8,6 +9,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The 15-minute sync round is kept across restarts of the phone (a persisted job). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Firebase Cloud Messaging asks for this; the app never shows a notification (a push only starts a round). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />
 
     <application
         android:allowBackup="false"
@@ -82,6 +85,13 @@
         </service>
 
         <!-- ===== The sync process (ADR-0036): every component below runs in ":sync", and nothing else does. ===== -->
+        <!-- Every component a library declares (Firebase, Google Play services, AndroidX) runs in ":sync" too: the
+             build moves them there (SyncProcessManifest in app/build.gradle.kts). -->
+
+        <!-- No push token until the person signs in: the app asks for one then (sync/Push.kt). -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
 
         <!-- Settings → Account, and where a sign-in link comes back (com.gotolisto.iamb:/sign-in, ADR-0036 point 7). -->
         <activity
@@ -105,5 +115,21 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:process=":sync" />
+
+        <!-- The live channel while a screen of the app is open (ADR-0036 point 4): the screens bind to it. -->
+        <service
+            android:name=".sync.LiveService"
+            android:exported="false"
+            android:process=":sync" />
+
+        <!-- Where a push arrives (ADR-0036 point 5): an empty message that starts a round. -->
+        <service
+            android:name=".sync.IambMessagingService"
+            android:exported="false"
+            android:process=":sync">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
