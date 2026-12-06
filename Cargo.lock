@@ -1966,6 +1966,7 @@ dependencies = [
  "iamb-core",
  "proptest",
  "rusqlite",
+ "rustix",
  "serde_json",
  "sha2 0.11.1",
  "tempfile",
