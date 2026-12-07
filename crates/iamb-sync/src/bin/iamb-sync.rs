@@ -19,6 +19,12 @@
 //! The log (standard error) carries message names, counts, durations and codes, never a token or
 //! a row's content.
 
+// A background program, like the service: on Windows the supervisor starts it with no console of
+// its own, so a release build must not open one (closing it would also end the agent, which the
+// supervisor then starts again). Standard error is then not attached; the log writes to it and
+// ignores the failure. Standard input stays the supervisor's pipe (`--lifeline-stdin`).
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
