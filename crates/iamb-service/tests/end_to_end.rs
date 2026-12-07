@@ -812,3 +812,41 @@ fn the_first_set_account_adopts_the_library() {
         "every folder moved to the account's personal profile"
     );
 }
+
+/// The first sign-in moves the library into the account's personal profile, which has another id.
+/// The service must go on showing it: the engine still expands what was there before, after the
+/// resync that follows (it once kept the old profile and the library looked empty until a
+/// restart).
+#[test]
+fn the_library_stays_visible_after_the_first_sign_in() {
+    use iamb_core::sync::ReconcileScope;
+
+    let h = Harness::start(LIBRARY);
+    let mut sync = h.client(Role::Sync);
+    let answer = sync.call(RequestBody::SetAccount {
+        user: id(201),
+        personal_profile: id(202),
+        device: id(203),
+    });
+    assert!(matches!(answer, Ok(ResponseBody::Done {})), "{answer:?}");
+    // The resync of D9 step 2, with nothing on the account yet.
+    let Ok(ResponseBody::ReconcileToken { token }) = sync.call(RequestBody::ReconcileBegin {
+        scope: ReconcileScope::All,
+        lost: None,
+    }) else {
+        panic!("no reconcile token");
+    };
+    let answer = sync.call(RequestBody::ReconcileEnd {
+        token,
+        position: None,
+    });
+    assert!(
+        matches!(answer, Ok(ResponseBody::AccessRemovals { .. })),
+        "{answer:?}"
+    );
+    drop(sync);
+
+    h.os.type_text("see you, brb ");
+    h.settle();
+    assert_eq!(h.text(h.editor), "see you, be right back ");
+}

@@ -8,6 +8,7 @@ use iamb_store::StoreError;
 use super::Shared;
 use super::store::StoreCtx;
 use crate::clock;
+use crate::library::ensure_personal_profile;
 
 type Answer = Result<ResponseBody, ErrorBody>;
 
@@ -19,6 +20,26 @@ fn on_store<R: Send + 'static>(
         .store
         .call(move |ctx| f(ctx).map_err(|e| super::handlers::store_error(&e)))
         .unwrap_or_else(|| Err(super::handlers::unavailable()))
+}
+
+/// The first sign-in adopts the library that is here (D9): its rows move to the account's
+/// personal profile, which has another id than the one this thread has been building the view
+/// from. Follows it, or the library looks empty until the next start.
+fn set_account(
+    ctx: &mut StoreCtx,
+    user: iamb_core::model::Id,
+    personal_profile: iamb_core::model::Id,
+    device: iamb_core::model::Id,
+) -> Result<(), StoreError> {
+    ctx.store
+        .account_hello(user, personal_profile, device, clock::timestamp())?;
+    ctx.profile = ensure_personal_profile(
+        &mut ctx.store,
+        &mut super::store::new_id,
+        clock::timestamp(),
+    )?;
+    ctx.library_changed();
+    Ok(())
 }
 
 fn done<T>(r: Result<T, ErrorBody>) -> Answer {
@@ -73,9 +94,7 @@ pub(crate) fn handle(shared: &Shared, body: RequestBody) -> Result<Answer, Reque
             personal_profile,
             device,
         } => done(on_store(shared, move |ctx| {
-            // The first sign-in adopts the library that is here (D9).
-            ctx.store
-                .account_hello(user, personal_profile, device, clock::timestamp())
+            set_account(ctx, user, personal_profile, device)
         })),
         RequestBody::SetDeviceId { device } => {
             done(on_store(shared, move |ctx| ctx.store.set_device_id(device)))
