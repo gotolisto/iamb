@@ -338,14 +338,19 @@ lines are a reason to look (was the database restored? what does `rev_seq` hold 
 Project `gemyckdldyzcvrvwuivk` (`iamb`, Postgres 17, us-east-1), set up on 2026-11-21 through the
 Management API only.
 
-**Migrations applied**: the twenty-three files above, in order (`supabase_migrations.schema_migrations`;
+**Migrations applied**: the twenty-four files above, in order (`supabase_migrations.schema_migrations`;
 the first ten as versions 20261121131746 to 20261121133446, the eight of the review's follow-up on
 2026-11-21 and 22, the three after the re-verification on 2026-11-22, the one for its N5 on
 2026-11-27; that one was applied in a first form, corrected, and applied again after its record
 was deleted, so the record holds the file as it is; the one for the final attack pass's O3 on
 2026-11-27). The last of the eight (`…110700_steady_plans`)
 was changed twice while its effect was measured there, and its statements were run again each
-time; the project holds the file as it is here.
+time; the project holds the file as it is here. The twenty-fourth, `…20261205100000_push_wake`
+(push), was applied by hand in the SQL editor, since the Management API is not reachable from the
+build machine; it is recorded here on 2026-12-06 with its set-up done as the paragraph "Push
+(migration 24)" below describes (the function deployed without JWT verification, its secret set,
+`push_configure` run) and checked by one poke of the function, which answered 200 with
+`{"sent":0,"failed":0}` while no phone had registered.
 
 **Row-level security**: on for 29 of the 29 tables of `iamb` and for the two scratch tables of `iamb_private`; the exposed schemas `api` and `api_service`
 hold no table, and `public` holds none of Iamb's:

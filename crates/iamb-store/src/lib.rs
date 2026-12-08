@@ -8,7 +8,9 @@
 //! The store never reads the clock: every write that records a time takes it as a parameter.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions, TryLockError};
+#[cfg(not(target_os = "android"))]
+use std::fs::TryLockError;
+use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -1093,9 +1095,9 @@ fn take_lock(path: &Path, timeout: Duration) -> Result<File, StoreError> {
     let file = file.open(path)?;
     let deadline = Instant::now() + timeout;
     loop {
-        match file.try_lock() {
-            Ok(()) => return Ok(file),
-            Err(TryLockError::WouldBlock) => {
+        match try_lock_exclusive(&file) {
+            Ok(true) => return Ok(file),
+            Ok(false) => {
                 let now = Instant::now();
                 if now >= deadline {
                     return Err(StoreError::Locked {
@@ -1104,8 +1106,30 @@ fn take_lock(path: &Path, timeout: Duration) -> Result<File, StoreError> {
                 }
                 thread::sleep(LOCK_RETRY.min(deadline - now));
             }
-            Err(TryLockError::Error(e)) => return Err(StoreError::Io(e)),
+            Err(e) => return Err(StoreError::Io(e)),
         }
+    }
+}
+
+/// Takes the exclusive lock without waiting: `Ok(true)` when taken, `Ok(false)` when another holder has it.
+#[cfg(not(target_os = "android"))]
+fn try_lock_exclusive(file: &File) -> std::io::Result<bool> {
+    match file.try_lock() {
+        Ok(()) => Ok(true),
+        Err(TryLockError::WouldBlock) => Ok(false),
+        Err(TryLockError::Error(e)) => Err(e),
+    }
+}
+
+/// Android's standard library does not support `File::try_lock` (it answers "try_lock() not supported",
+/// so the library could not be opened), but the kernel has `flock`.
+#[cfg(target_os = "android")]
+fn try_lock_exclusive(file: &File) -> std::io::Result<bool> {
+    use rustix::fs::{FlockOperation, flock};
+    match flock(file, FlockOperation::NonBlockingLockExclusive) {
+        Ok(()) => Ok(true),
+        Err(rustix::io::Errno::WOULDBLOCK) => Ok(false),
+        Err(e) => Err(e.into()),
     }
 }
 
