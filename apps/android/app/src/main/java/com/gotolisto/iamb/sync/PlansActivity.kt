@@ -114,7 +114,7 @@ class PlansActivity : Activity() {
                 merino = found
                 asking = false
                 render()
-                if (found != null) b.refresh { render() }
+                if (found != null) b.refresh { render(); PlayClaims.send(this, b.held) }
             }
         }
     }
@@ -139,6 +139,8 @@ class PlansActivity : Activity() {
             PlayBilling.Outcome.FAILED -> "The purchase did not go through, and nothing was charged. Try again in a moment."
         }
         if (outcome == PlayBilling.Outcome.ACTIVE) {
+            // The sync server needs the purchase too before it syncs this account on Merino.
+            billing?.let { PlayClaims.send(this, it.held) }
             Toast.makeText(this, "Welcome to Merino! Every snippet is on.", Toast.LENGTH_LONG).show()
         }
         render()

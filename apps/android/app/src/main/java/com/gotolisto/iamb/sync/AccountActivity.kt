@@ -119,6 +119,8 @@ class AccountActivity : Activity() {
             SyncRequests.periodic(this, true)
             SyncRequests.soon(this)
             Push.register(this)
+            // A Merino bought before signing in goes to the server now (PlanCheck, then PlayClaims).
+            Plan.check(this)
             signedIn to "Signed in. Your snippets are syncing."
         }
         return true
@@ -275,6 +277,9 @@ class AccountActivity : Activity() {
         problemWords(s.problem)?.let {
             card.addView(ui.divider())
             card.addView(ui.text(it, 14f, 600, Palette.ALERT).apply { setPadding(dp(14f), dp(12f), dp(14f), dp(12f)) })
+            if (s.problem == "plan") {
+                card.addView(ui.quiet("See plans", Palette.BROWN) { Plan.open(this) }, ui.wrap().apply { marginStart = dp(4f) })
+            }
         }
         body.addView(ui.title("Account & sync"), ui.matchWidth(top = 8f))
         body.addView(card, ui.matchWidth(top = 16f))
@@ -330,6 +335,7 @@ class AccountActivity : Activity() {
         is SyncException.SignedOut -> "This phone is not signed in."
         is SyncException.NotConfigured -> "Sync is not set up in this test build."
         is SyncException.Library -> "The library is busy. Try again in a moment."
+        is SyncException.Stopped -> if (e.message.orEmpty().contains("Plan")) PLAN_WORDS else STOPPED_WORDS
         else -> "Something went wrong. Try again."
     }
 
@@ -338,7 +344,8 @@ class AccountActivity : Activity() {
         "network" -> "$APP_NAME could not reach the sync server. It will try again."
         "rate_limited" -> "The sync server asked $APP_NAME to wait. It will try again shortly."
         "upgrade_required" -> "This version of $APP_NAME can no longer sync. Install the newest test build."
-        "stopped" -> "Syncing stopped because of a problem with the server’s data. $APP_NAME will try again later."
+        "plan" -> PLAN_WORDS
+        "stopped" -> STOPPED_WORDS
         "library" -> "The library was busy. $APP_NAME will try again."
         else -> "The last sync failed. $APP_NAME will try again."
     }
@@ -346,5 +353,7 @@ class AccountActivity : Activity() {
     private companion object {
         const val TAG = "IambAccount"
         const val RETURN_ADDRESS = "com.gotolisto.iamb:/sign-in"
+        const val PLAN_WORDS = "Sync comes with Merino. Your snippets stay on this phone; with Merino they sync again."
+        const val STOPPED_WORDS = "Syncing stopped because of a problem with the server’s data. $APP_NAME will try again later."
     }
 }

@@ -4,8 +4,9 @@ import android.app.job.JobParameters
 import android.app.job.JobService
 
 /**
- * Checks the plan with Google Play, in the ":sync" process: when the app opens, and once a day (a subscription can
- * end, or come back, while the app is closed). Started by name from the main process ([com.gotolisto.iamb.Plan.check]).
+ * Checks the plan with Google Play, in the ":sync" process: when the app opens, after signing in, and once a day (a
+ * subscription can end, or come back, while the app is closed). Hands what it finds to the sync server
+ * ([PlayClaims]). Started by name from the main process ([com.gotolisto.iamb.Plan.check]).
  */
 class PlanCheck : JobService() {
 
@@ -19,7 +20,8 @@ class PlanCheck : JobService() {
                 done(params)
                 return@connect
             }
-            b.refresh { done(params) }
+            // Then to the sync server, which needs the purchase too before it syncs on Merino.
+            b.refresh { PlayClaims.send(this, b.held) { done(params) } }
         }
         return true
     }

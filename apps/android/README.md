@@ -68,8 +68,11 @@ Merino in a test build, whose Plans screen can switch between the two.
 
 To sell Merino, create in Play Console a subscription with the product id `merino` and two base plans,
 `monthly` and `yearly` (the screen shows Play's prices in the buyer's currency), each with an offer that has a
-7-day free trial. Purchases are acknowledged by the app. The server does not check them yet: before sync is
-sold, it should verify purchase tokens with the Google Play Developer API and refuse sync without Merino.
+7-day free trial. Purchases are acknowledged by the app. While signed in, the `:sync` process hands each purchase
+to the server (`sync/PlayClaims.kt`, `SyncAgent.claimPlayPurchase`: after buying, after signing in, and at the
+daily check), which checks it with Google and puts the account on Merino (`server/README.md`, Plans). Once the
+operator makes sync need a plan, a round without one ends with the problem `plan`, and the account screen says
+"Sync comes with Merino" with a way to the plans.
 
 ## Sync (ADR-0036)
 

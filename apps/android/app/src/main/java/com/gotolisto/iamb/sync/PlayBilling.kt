@@ -30,6 +30,10 @@ internal class PlayBilling(context: Context, private val purchased: (Outcome) ->
     enum class Outcome { ACTIVE, PENDING, CANCELLED, FAILED }
 
     private val app = context.applicationContext
+
+    /** The purchase tokens of the Merino subscriptions Google Play last said this person holds, for [PlayClaims]. */
+    var held: List<String> = emptyList()
+        private set
     private val main = Handler(Looper.getMainLooper())
 
     private val client: BillingClient = BillingClient.newBuilder(app)
@@ -90,6 +94,7 @@ internal class PlayBilling(context: Context, private val purchased: (Outcome) ->
                     }
                     val active = purchases.filter { Plan.PRODUCT in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
                     val wool = if (active.isEmpty()) Wool.LAMBSWOOL else Wool.MERINO
+                    held = active.map { it.purchaseToken }
                     Plan.save(app, wool)
                     acknowledgeAll(active) { done(wool) }
                 }
@@ -122,7 +127,9 @@ internal class PlayBilling(context: Context, private val purchased: (Outcome) ->
                 val mine = purchases.orEmpty().filter { Plan.PRODUCT in it.products }
                 when {
                     mine.any { it.purchaseState == Purchase.PurchaseState.PURCHASED } -> {
-                        acknowledgeAll(mine.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }) {}
+                        val paid = mine.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+                        held = paid.map { it.purchaseToken }
+                        acknowledgeAll(paid) {}
                         Plan.save(app, Wool.MERINO)
                         purchased(Outcome.ACTIVE)
                     }

@@ -26,6 +26,7 @@ section are about the third (the ids of deleted folders in a direct read of `fol
 | --- | --- |
 | `supabase/migrations/` | Twenty-four timestamped migrations, applied in order, each safe to apply again |
 | `supabase/functions/push-wake/` | The edge function that sends the phones' pushes (migration 24): `wake.ts` does the work, `index.ts` is Deno's server, `wake.test.ts` runs under Node's test runner |
+| `supabase/functions/play-verify/` | The edge function that checks Google Play purchases (migration 25): a phone hands it a purchase with the user's access token, and the database pokes it every hour to check the purchases that are due again; `verify.ts` does the work, `verify.test.ts` runs under Node |
 | `supabase/apply.sh` | Applies the migrations to a hosted project through the Management API |
 | `restore/restore.py` | The operator's restore script (C18) |
 | `tests/run.sh` | The local test runner: a throwaway Postgres cluster, the stand-in, the migrations (applied twice), every test |
@@ -67,6 +68,7 @@ The migrations:
 | `…120300_tombstones_follow_access` | Re-verification N5, the owner's decision: a tombstone is read by who deleted the row and by a reader whose access began before the delete (`rev > since_rev`), in the policies of `folder`, `folder_share`, `snippet`, the two kinds of link, `tag` and `attachment`, in `readers`, the wire view, `cascade_answer`, `visible_folders` and `access`; a tag or attachment row is read through a link only while it is live (`member_before` for a group's); a `put` on a tombstone the writer may not read is `rejected: gone`, and `restore_chain` restores no folder the writer may not read; a snippet that changes its folder leaves its deleted links behind, and a tag that comes back brings its links (`write_row`); a deleted version is offered as the tombstone is read (`version_readable`) |
 | `…120400_entries_for_deleted_folders` | Final attack pass, O3: an access entry for a deleted folder its user may not read is not readable by that user and gives nothing. `folder_access` carries `folder_deleted_rev` and `folder_deleted_by` (two triggers keep them equal to the folder's row), and its read policy shows an entry only while it gives its folder; `readers`, `cascade_answer`, `conflict_history`, `position`, `has_grant` and `writes_in` say the same; `feed_flush` writes no entry for a row the request created that its user cannot read; `refresh_access` writes no `folder_revoked` for an entry that gave nothing; `push_op` refuses a share of a deleted folder (`rejected: parent_gone`) |
 | `…100000_push_wake` (2026-12-05) | ADR-0036 points 4 and 5: a write wakes the account's phones with an empty push. `iamb.push_target` (a device's Firebase token, no grant: never read back) and `iamb.push_config` (the edge function's address and the poke's secret); `api.set_push_token` (a null token removes it; a token another device row holds moves); a trigger on `feed_head` marks every other device of each user whose head went up as due, at most once every five seconds per device, and pokes `push-wake` once per transaction through `pg_net`; `api_service.push_take` (the secret, then the devices due with their tokens) and `api_service.push_forget`; `iamb_private.push_sweep` every minute (`pg_cron`) pokes again for a lost poke and deletes the tokens of revoked devices and ended sessions; `iamb_private.push_configure(url)` records where the function is |
+| `…100000_play_purchases` (2026-12-08) | Plans paid through Google Play: the plan `merino` (user scope, sync on); `user_plan` and `group_plan` pass over a subscription whose `ends_at` has passed; `iamb.play_purchase` (a purchase token, its account, Google's state and expiry; no grant) and `iamb.play_config`; `api_service.play_record` (the function's answer from Google becomes the account's `google_play` subscription, whose `external_ref` is the token's SHA-256; a token another account holds is `taken`; a manual subscription wins); `api_service.play_due` (with the secret: the purchases to check again, near their expiry or unchecked for a week); `iamb_private.play_sweep` every hour (`pg_cron`) pokes `play-verify`; `iamb_private.play_configure(url)`; deleting an account deletes its purchases. `iamb_private.sync_needs_plan(on)` is the operator's switch: on, `hello` answers `plan` to an account without a plan that syncs (the default plan stops syncing). Off until the operator turns it on |
 
 ## The schema in brief
 
@@ -171,7 +173,8 @@ script; `ci-ok` requires it.
 
 **The edge function** `push-wake`: `node --experimental-strip-types --test
 server/supabase/functions/push-wake/wake.test.ts` (Node 22 or newer; the database, Google's token
-endpoint and Firebase are fakes). The `server` job runs it too.
+endpoint and Firebase are fakes). The `server` job runs it too, and `play-verify`'s
+`verify.test.ts` the same way (the authentication service, the database and Google Play are fakes).
 
 **Against the hosted project**: `SUPABASE_PROJECT_REF=<ref> server/tests/hosted.sh` sends each test
 file with the helpers through the Management API inside `begin; … rollback;`, so the throwaway
@@ -249,6 +252,34 @@ messages; `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set by the platform
 
 Until then the trigger queues wakes and sends nothing, and phones sync every 15 minutes and while
 the app is open. The app's build needs the Firebase app's values (`apps/android/README.md`).
+
+**Plans (migration 25)**: sync is sold as Merino, a Google Play subscription (`apps/android/README.md`). The
+server checks each purchase with the Google Play Developer API, never trusting the phone. It needs:
+
+1. A Google Cloud service account, invited in Play Console (Users and permissions) with access to the app's
+   financial data and orders (*View financial data* and *Manage orders and subscriptions*); its JSON key
+   becomes the function's secret `GOOGLE_PLAY_SERVICE_ACCOUNT`. `IAMB_ANDROID_PACKAGE` is optional
+   (`com.gotolisto.iamb` by default).
+2. The edge function, without JWT verification (it checks the user's token itself, and the database
+   calls it with its secret):
+
+       supabase functions deploy play-verify --no-verify-jwt
+
+3. As `postgres`, its address, so that the hourly sweep checks renewals, cancellations and refunds:
+
+       select iamb_private.play_configure('https://<ref>.supabase.co/functions/v1/play-verify');
+
+4. When the app that sells Merino is out, also as `postgres`, the switch that makes sync need it:
+
+       select iamb_private.sync_needs_plan(true);
+
+   From then on an account syncs while it has an active subscription to a plan with `features.sync`
+   (Merino bought on the phone, or one an operator added to `iamb.subscription` by hand, which a Play
+   purchase never overrides); `hello` answers `plan` to the others, and their apps say "Sync comes with
+   Merino". The desktop apps sync on the Merino an account bought on its phone. `false` undoes it.
+
+Until step 3 a purchase is checked only when a phone hands it over (after buying, after signing in, and
+once a day); until step 4 nothing changes for anybody.
 
 ## The restore procedure (C18)
 
