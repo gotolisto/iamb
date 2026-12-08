@@ -23,6 +23,9 @@ import com.gotolisto.iamb.sync.SyncRequests
  * the engines then read the library again ([reload]). A change the sync process made arrives as a broadcast
  * ([SyncRequests.onLibraryChanged]); a change made here asks it for a round ([SyncRequests.soon]). Nothing here
  * uses the network.
+ *
+ * The engines expand only the snippets the plan keeps on ([Plan.onLimit]); a change of plan arrives like a
+ * change of the library.
  */
 object Library {
 
@@ -94,7 +97,7 @@ object Library {
         val lib = get(context)
         io.execute {
             val built = try {
-                ImeEngine.fromLibrary(lib)
+                ImeEngine.fromLibrary(lib, Plan.onLimit(context))
             } catch (t: Throwable) {
                 Log.e(TAG, "the engine did not load", t)
                 null
@@ -108,7 +111,7 @@ object Library {
         val lib = get(context)
         io.execute {
             try {
-                engine.reload(lib)
+                engine.reload(lib, Plan.onLimit(context))
             } catch (t: Throwable) {
                 Log.e(TAG, "the engine could not read the library again; it keeps its snippets", t)
             }

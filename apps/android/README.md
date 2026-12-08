@@ -48,6 +48,29 @@ snippets in the desktop's order (`iamb_store::personal`), with the library's dat
 In the app, `Library.kt` does every database call on one background thread and, after a change, tells the
 keyboard, the Accessibility service and the screen to read the library again (`ImeEngine.reload`).
 
+## Plans
+
+Three plans, named after wool from the plainest to the finest (`Plan.kt`, `sync/PlansActivity.kt`):
+
+- **Lambswool**, free forever: any number of snippets, 10 of them on at a time. The engine enforces it
+  (`ImeEngine.fromLibrary(library, onLimit)`): only the oldest 10 snippets that are on expand
+  (`LibrarySnippet.onOrder`); the others show as "paused". The library is not changed, so nothing about the plan
+  syncs. The editor warns before an 11th snippet goes on.
+- **Merino**, a Google Play subscription: every snippet on, and sync (signing in needs Merino).
+- **Cashmere**, for teams: not sold yet. "Join the Cashmere waitlist" opens `IAMB_WAITLIST_URL` (a repository
+  variable, e.g. a sign-up form) or, without one, only remembers the request.
+
+Google Play Billing runs in `:sync`, like every library (`sync/PlayBilling.kt`). The plans screen and a daily
+check (`sync/PlanCheck`, also run when the app opens) ask Play which plan the person has and keep the answer in
+`plan` in the no-backup files; the main process reads it and the engines reload. While Play does not sell Merino
+to the app (any build not installed from Play), the phone keeps the plan it had: Lambswool in a release build,
+Merino in a test build, whose Plans screen can switch between the two.
+
+To sell Merino, create in Play Console a subscription with the product id `merino` and two base plans,
+`monthly` and `yearly` (the screen shows Play's prices in the buyer's currency), each with an offer that has a
+7-day free trial. Purchases are acknowledged by the app. The server does not check them yet: before sync is
+sold, it should verify purchase tokens with the Google Play Developer API and refuse sync without Merino.
+
 ## Sync (ADR-0036)
 
 Two processes. The main process runs the app screen, the Accessibility service, the keyboard and the text menu,

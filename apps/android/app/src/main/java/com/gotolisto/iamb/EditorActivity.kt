@@ -374,6 +374,36 @@ internal class EditorActivity : Screen() {
 
     private fun save() {
         if (busy) return
+        if (overLimit()) {
+            tried = true
+            AlertDialog.Builder(this)
+                .setTitle("Lambswool keeps ${Plan.FREE_ON} snippets on")
+                .setMessage(
+                    "You have ${Plan.FREE_ON} snippets on already. Save this one on and the newest one that is on " +
+                        "will be paused until you switch one off. Merino keeps them all on.",
+                )
+                .setPositiveButton("See plans") { _, _ -> Plan.open(this) }
+                .setNegativeButton("Save anyway") { _, _ -> store() }
+                .setNeutralButton("Cancel", null)
+                .show()
+            return
+        }
+        store()
+    }
+
+    /**
+     * Whether saving would turn on one more snippet than Lambswool keeps on: a new snippet that is on, or one
+     * switched on here, with [Plan.FREE_ON] on already.
+     */
+    private fun overLimit(): Boolean {
+        if (!on.isChecked || saved?.enabled == true) return false
+        if (Plan.current(this) != Wool.LAMBSWOOL) return false
+        val onNow = Library.snippets?.count { it.enabled } ?: return false
+        return onNow >= Plan.FREE_ON
+    }
+
+    private fun store() {
+        if (busy) return
         tried = true
         busy = true
         saveButton.isEnabled = false

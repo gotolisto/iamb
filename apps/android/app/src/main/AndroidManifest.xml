@@ -114,6 +114,19 @@
             </intent-filter>
         </activity>
 
+        <!-- The plans (Google Play Billing, a library, so in ":sync"): opened by name from the main process. -->
+        <activity
+            android:name=".sync.PlansActivity"
+            android:exported="false"
+            android:process=":sync" />
+
+        <!-- Checks the plan with Google Play when the app opens and once a day. -->
+        <service
+            android:name=".sync.PlanCheck"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:process=":sync" />
+
         <!-- A sync round, run by JobScheduler: soon after a change on the phone, and every 15 minutes. -->
         <service
             android:name=".sync.SyncJob"

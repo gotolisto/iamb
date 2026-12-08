@@ -14,10 +14,13 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.gotolisto.iamb.APP_NAME
 import com.gotolisto.iamb.Palette
+import com.gotolisto.iamb.Plan
+import com.gotolisto.iamb.Wool
 import com.gotolisto.iamb.R
 import com.gotolisto.iamb.Ui
 import uniffi.iamb_sync_ffi.AccountStatus
@@ -185,6 +188,10 @@ class AccountActivity : Activity() {
     }
 
     private fun signedOut() {
+        if (Plan.current(this) == Wool.LAMBSWOOL) {
+            mostlyMerino()
+            return
+        }
         body.addView(badge(), LinearLayout.LayoutParams(dp(52f), dp(52f)).apply { topMargin = dp(8f) })
         body.addView(ui.title("Your snippets, everywhere you type"), ui.matchWidth(top = 16f))
         body.addView(ui.body("Sign in to have the same snippets on your computers and on this phone. Changes on either side arrive on the other."),
@@ -215,6 +222,24 @@ class AccountActivity : Activity() {
             13f, color = Palette.BODY,
         ), ui.matchWidth(top = 4f))
         body.addView(note, ui.matchWidth(top = 20f))
+    }
+
+    /** On Lambswool: sync comes with Merino. */
+    private fun mostlyMerino() {
+        body.addView(FrameLayout(this).apply {
+            background = ui.shape(Palette.BUTTER, 16f)
+            addView(ImageView(this@AccountActivity).apply { setImageResource(Wool.MERINO.mark) }, FrameLayout.LayoutParams(dp(30f), dp(30f), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(52f), dp(52f)).apply { topMargin = dp(8f) })
+        body.addView(ui.title("Sync comes with Merino"), ui.matchWidth(top = 16f))
+        body.addView(ui.body("With Merino, the same snippets are on your computers and on this phone, and every snippet is on. Lambswool keeps your snippets on this phone."),
+            ui.matchWidth(top = 8f))
+        body.addView(ui.primary("See plans") { Plan.open(this) }, ui.matchWidth(top = 18f).apply { height = dp(56f) })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from the plans: Merino may have started.
+        if (::body.isInitialized && status != null) render()
     }
 
     private fun waiting(s: AccountStatus) {

@@ -25,7 +25,9 @@ import uniffi.iamb_ffi.LibrarySnippet
  */
 internal class MainActivity : Screen() {
 
-    private lateinit var status: LinearLayout
+    private lateinit var status: FlowLayout
+    private lateinit var limitNote: LinearLayout
+    private var limit: UInt? = null
     private lateinit var search: android.widget.EditText
     private lateinit var chips: FlowLayout
     private lateinit var list: LinearLayout
@@ -45,8 +47,11 @@ internal class MainActivity : Screen() {
         head.addView(ui.title("Snippets"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         content.addView(head)
 
-        status = row()
-        content.addView(status, ui.wrap(top = 10f))
+        status = FlowLayout(this, dp(8f))
+        content.addView(status, ui.matchWidth(top = 10f))
+
+        limitNote = column()
+        content.addView(limitNote, ui.matchWidth(top = 12f))
 
         search = ui.field("Search snippets").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -78,6 +83,7 @@ internal class MainActivity : Screen() {
         if (savedInstanceState == null && !OnboardingActivity.welcomed(this)) {
             startActivity(Intent(this, OnboardingActivity::class.java))
         }
+        if (savedInstanceState == null) Plan.check(this)
     }
 
     override fun onResume() {
@@ -117,6 +123,37 @@ internal class MainActivity : Screen() {
             else startActivity(Intent(this, OnboardingActivity::class.java).putExtra(OnboardingActivity.PAGE, OnboardingActivity.TURN_ON))
         }
         status.addView(pill)
+        if (Plan.current(this) == Wool.LAMBSWOOL) {
+            val on = Library.snippets?.count { it.enabled } ?: 0
+            val plan = ui.pill("${minOf(on, Plan.FREE_ON)} of ${Plan.FREE_ON} on · Lambswool", Ui.Tone.NEUTRAL)
+            plan.isClickable = true
+            plan.contentDescription = "${minOf(on, Plan.FREE_ON)} of ${Plan.FREE_ON} snippets on, Lambswool plan. See plans"
+            plan.setOnClickListener { Plan.open(this) }
+            status.addView(plan)
+        }
+    }
+
+    /** On Lambswool with more than 10 snippets on: how many are paused, and the way out. */
+    private fun showLimit(all: List<LibrarySnippet>) {
+        limitNote.removeAllViews()
+        val paused = all.count { Plan.paused(it, limit) }
+        if (paused == 0) {
+            limitNote.visibility = View.GONE
+            return
+        }
+        limitNote.visibility = View.VISIBLE
+        val card = ui.card(16f).apply { background = ui.shape(Palette.BUTTER, 18f) }
+        val top = row()
+        top.addView(ImageView(this).apply { setImageResource(Wool.LAMBSWOOL.mark) }, LinearLayout.LayoutParams(dp(28f), dp(28f)).apply { marginEnd = dp(10f) })
+        top.addView(ui.text(if (paused == 1) "1 snippet is paused" else "$paused snippets are paused", 16f, 800),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(top)
+        card.addView(ui.text(
+            "Lambswool keeps ${Plan.FREE_ON} snippets on at a time: the oldest ones. Switch some off, or get Merino to have them all.",
+            14f, color = Palette.BODY,
+        ), ui.matchWidth(top = 6f))
+        card.addView(ui.primary("See plans") { Plan.open(this) }, ui.matchWidth(top = 12f).apply { height = dp(48f) })
+        limitNote.addView(card, ui.matchWidth())
     }
 
     private fun newButton(): View = Button(this).apply {
@@ -147,10 +184,13 @@ internal class MainActivity : Screen() {
         when {
             problem != null -> { list.addView(ui.body("The library could not be read: $problem"), ui.matchWidth(top = 16f)); return }
             all == null -> { list.addView(ui.body("Reading your snippets…"), ui.matchWidth(top = 16f)); return }
-            all.isEmpty() -> { empty(); return }
+            all.isEmpty() -> { limitNote.visibility = View.GONE; empty(); return }
         }
         search.visibility = View.VISIBLE
         all!!
+        limit = Plan.onLimit(this)
+        showLimit(all)
+        showStatus()
 
         // Folder chips: All, then each folder that holds snippets. They wrap; they never scroll sideways.
         val counts = all.groupingBy { it.folderId }.eachCount()
@@ -207,24 +247,30 @@ internal class MainActivity : Screen() {
 
     /** One snippet: its abbreviation in a chip, its name, and the start of its text. */
     private fun addRow(s: LibrarySnippet) {
+        val paused = Plan.paused(s, limit)
+        val state = when {
+            !s.enabled -> " · off"
+            paused -> " · paused"
+            else -> ""
+        }
         val card = row().apply {
             gravity = Gravity.TOP
             background = ui.pressable(ui.shape(Palette.CARD, 16f), 16f)
             setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
             isClickable = true
             isFocusable = true
-            alpha = if (s.enabled) 1f else 0.6f
-            contentDescription = "${s.abbreviation}, ${s.label.ifEmpty { s.preview }}${if (s.enabled) "" else ", off"}"
+            alpha = if (s.enabled && !paused) 1f else 0.6f
+            contentDescription = "${s.abbreviation}, ${s.label.ifEmpty { s.preview }}${state.replace(" · ", ", ")}"
             setOnClickListener { openEditor(s.id) }
         }
-        card.addView(ui.abbreviation(s.abbreviation, s.enabled).apply { maxWidth = dp(140f) },
+        card.addView(ui.abbreviation(s.abbreviation, s.enabled && !paused).apply { maxWidth = dp(140f) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 marginEnd = dp(12f)
                 topMargin = dp(1f)
             })
         val words = column()
         val name = s.label.ifEmpty { s.preview }
-        words.addView(ui.text(if (s.enabled) name else "$name · off", 15f, 700).apply {
+        words.addView(ui.text(name + state, 15f, 700).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })

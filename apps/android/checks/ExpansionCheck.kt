@@ -28,7 +28,7 @@ fun main() {
     check("the examples import", added.imported == 4u && added.skipped == 0u, added)
     check("importing them again adds nothing", lib.importFile(csv.path, uniffi.iamb_ffi.ImportFormat.CSV).imported == 0u)
     check("the list is by abbreviation", lib.snippets().map { it.abbreviation } == listOf("brb", "dd", "omw", "sig"), lib.snippets())
-    val e = uniffi.iamb_ffi.ImeEngine.fromLibrary(lib)
+    val e = uniffi.iamb_ffi.ImeEngine.fromLibrary(lib, null)
     check("tail after a space", Expansion.tail("hello brb ") == "brb ", Expansion.tail("hello brb "))
     check("tail at field start", Expansion.tail("brb ") == "brb ")
     check("tail empty", Expansion.tail("") == null)
