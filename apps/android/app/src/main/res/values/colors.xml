@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="icon_background">#0F766E</color>
+    <!-- The redesign's warm palette (also in Ui.kt's Palette, which the screens use). -->
+    <color name="icon_background">#F3EEE3</color>
+    <color name="cream">#F5F0E6</color>
+    <color name="ink">#1A1814</color>
 </resources>

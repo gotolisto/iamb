@@ -2,6 +2,7 @@ package com.gotolisto.iamb
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
@@ -10,11 +11,13 @@ import android.text.Editable
 import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.style.StyleSpan
 import android.util.Log
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -46,12 +49,15 @@ internal class EditorActivity : Screen() {
     private lateinit var form: LinearLayout
     private lateinit var abbreviation: EditText
     private lateinit var abbreviationMessage: TextView
+    private lateinit var abbreviationHelp: TextView
     private lateinit var showOther: Button
     private lateinit var labelField: EditText
     private lateinit var content: EditText
     private lateinit var folderPicker: Spinner
     private lateinit var on: Switch
     private lateinit var saveButton: Button
+    private lateinit var previewAbbreviation: TextView
+    private lateinit var previewText: TextView
 
     private val main = Handler(Looper.getMainLooper())
     private var check: Runnable? = null
@@ -60,17 +66,21 @@ internal class EditorActivity : Screen() {
     private var otherId: String? = null
     private var busy = false
 
+    /** Whether the user tried to save: only then does an empty abbreviation get a message (no error on a new, empty form). */
+    private var tried = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         id = intent.getStringExtra(SNIPPET)
-        val column = column()
-        column.addView(text(if (id == null) "New snippet" else "Edit snippet", 30f, bold = true).apply {
-            setPadding(0, 0, 0, dp(4f))
-        })
         form = column()
-        column.addView(form)
-        showColumn(column)
-        form.addView(text("Opening…", 15f, color = muted))
+        saveButton = ui.primary(if (id == null) "Save snippet" else "Save changes") { save() }.apply { isEnabled = false }
+        val bottom = column().apply {
+            setBackgroundColor(Palette.CREAM)
+            setPadding(dp(20f), dp(10f), dp(20f), dp(14f))
+            addView(saveButton)
+        }
+        showScreen(form, header = topBar(if (id == null) "New snippet" else "Edit snippet", ::leave), footer = bottom)
+        form.addView(ui.body("Opening…"), ui.matchWidth(top = 12f))
         load(savedInstanceState)
     }
 
@@ -96,7 +106,7 @@ internal class EditorActivity : Screen() {
                     onFailure = { t ->
                         Log.e(TAG, "the snippet could not be read", t)
                         form.removeAllViews()
-                        form.addView(text("The library could not be read. Try again.", 15f, color = alert))
+                        form.addView(ui.text("The library could not be read. Try again.", 15f, color = Palette.ALERT), ui.matchWidth(top = 12f))
                     },
                 )
             }
@@ -105,88 +115,139 @@ internal class EditorActivity : Screen() {
 
     private fun build(state: Bundle?) {
         form.removeAllViews()
+        saveButton.isEnabled = true
         val s = saved
         val startFolder = state?.getString(FOLDER) ?: s?.folderId ?: intent.getStringExtra(FOLDER) ?: folders.firstOrNull()?.id
 
-        form.addView(label("Abbreviation"))
-        abbreviation = EditText(this).apply {
-            hint = "What you type, like ;sig"
+        // What it will do, as it is typed.
+        val preview = column().apply {
+            background = ui.shape(Palette.INK, 20f)
+            setPadding(dp(16f), dp(14f), dp(16f), dp(16f))
+        }
+        preview.addView(ui.text("PREVIEW", 11f, 700, 0xFFA89F8C.toInt()).apply { letterSpacing = 0.08f })
+        val typed = row()
+        typed.addView(ui.text("When you type", 14f, color = 0xFFD9CFBA.toInt()), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10f) })
+        previewAbbreviation = ui.abbreviation("", sp = 14f).apply {
+            background = ui.shape(0xFF3A3220.toInt(), 8f)
+            setTextColor(0xFFFFD466.toInt())
+        }
+        typed.addView(previewAbbreviation)
+        preview.addView(typed, ui.matchWidth(top = 8f))
+        previewText = ui.text("", 15f, color = Palette.CARD).apply { maxLines = 6; ellipsize = TextUtils.TruncateAt.END }
+        preview.addView(previewText, ui.matchWidth(top = 8f))
+        form.addView(preview, ui.matchWidth(top = 6f))
+
+        form.addView(ui.fieldLabel("Abbreviation"))
+        abbreviation = ui.field(";sig", mono = true).apply {
             // No suggestions: a keyboard must not "correct" ;sig into something else.
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            typeface = Typeface.MONOSPACE
             isSingleLine = true
+            contentDescription = "Abbreviation"
             setText(s?.abbreviation ?: folders.firstOrNull { it.id == startFolder }?.abbreviationPrefix.orEmpty())
             setSelection(text.length)
         }
         noExpansion(abbreviation)
         form.addView(abbreviation)
-        abbreviationMessage = text("", 14f, color = alert).apply { visibility = View.GONE }
-        form.addView(abbreviationMessage)
-        showOther = button("Show that snippet") {
+        abbreviationHelp = ui.text("What you type. Tip: start with ; so it never clashes with a real word.", 13f, color = Palette.STONE)
+        form.addView(abbreviationHelp, ui.matchWidth(top = 6f))
+        abbreviationMessage = ui.text("", 13f, 600, Palette.ALERT).apply { visibility = View.GONE }
+        form.addView(abbreviationMessage, ui.matchWidth(top = 6f))
+        showOther = ui.quiet("Show that snippet", Palette.OCHRE) {
             otherId?.let { other -> startActivity(Intent(this, EditorActivity::class.java).putExtra(SNIPPET, other)) }
         }.apply { visibility = View.GONE }
-        form.addView(showOther, wrap())
+        form.addView(showOther)
 
-        form.addView(label("Label (optional)"))
-        labelField = EditText(this).apply {
-            hint = "A name to find it by"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            isSingleLine = true
-            setText(s?.label.orEmpty())
-        }
-        noExpansion(labelField)
-        form.addView(labelField)
-
-        form.addView(label("Content"))
-        content = EditText(this).apply {
-            hint = "The text it becomes"
+        form.addView(ui.fieldLabel("It becomes"))
+        content = ui.field("Best regards,\nAlex").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             isSingleLine = false
             minLines = 4
             gravity = Gravity.TOP or Gravity.START
+            contentDescription = "It becomes"
             setText(s?.body.orEmpty())
         }
         noExpansion(content)
         form.addView(content)
-        form.addView(text(
-            "Macros like {date} and {cursor} work as on a computer. Fill-in blanks and key presses are left out on this phone for now.",
-            13f, color = muted,
-        ))
+        val macros = FlowLayout(this, dp(6f))
+        for ((name, macro) in listOf("Date" to "{date}", "Time" to "{time}", "Clipboard" to "{clipboard}", "Cursor here" to "{cursor}")) {
+            macros.addView(ui.text("+ $name", 13f, 600, 0xFF3E382C.toInt()).apply {
+                background = ui.pressable(ui.shape(Palette.CARD, 999f, Palette.LINE, 1f), 999f)
+                gravity = Gravity.CENTER
+                minHeight = dp(34f)
+                setPadding(dp(12f), 0, dp(12f), 0)
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Insert $name"
+                setOnClickListener { insert(macro) }
+            })
+        }
+        form.addView(macros, ui.matchWidth(top = 10f))
+        form.addView(ui.text("These work as on a computer. Fill-in blanks and key presses are left out on this phone for now.", 12f, color = Palette.STONE),
+            ui.matchWidth(top = 8f))
 
-        val folderLabel = label("Folder")
-        form.addView(folderLabel)
+        val details = ui.card()
+        val nameRow = row().apply { setPadding(dp(14f), 0, dp(14f), 0); minimumHeight = dp(54f) }
+        nameRow.addView(ui.text("Name", 15f, 600), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(12f) })
+        labelField = EditText(this).apply {
+            hint = "Optional"
+            setHintTextColor(0xFF9C9482.toInt())
+            typeface = Fonts.sans(this@EditorActivity, 500)
+            setTextColor(Palette.INK)
+            textSize = 15f
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            background = null
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            isSingleLine = true
+            contentDescription = "Name (optional): a name to find it by"
+            setText(s?.label.orEmpty())
+        }
+        noExpansion(labelField)
+        nameRow.addView(labelField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        details.addView(nameRow)
+
+        val folderRow = row().apply { setPadding(dp(14f), 0, dp(4f), 0); minimumHeight = dp(54f) }
+        folderRow.addView(ui.text("Folder", 15f, 600), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         folderPicker = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@EditorActivity,
                 android.R.layout.simple_spinner_dropdown_item,
-                folders.map { " ".repeat(it.depth.toInt()) + it.name },
+                folders.map { " ".repeat(it.depth.toInt()) + it.name },
             )
             setSelection(folders.indexOfFirst { it.id == startFolder }.coerceAtLeast(0))
+            contentDescription = "Folder"
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, rowId: Long) = scheduleCheck()
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             }
         }
-        form.addView(folderPicker)
-        if (folders.size <= 1) {
-            folderPicker.visibility = View.GONE
-            folderLabel.visibility = View.GONE
+        folderRow.addView(folderPicker, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (folders.size > 1) {
+            details.addView(ui.divider())
+            details.addView(folderRow)
         }
 
+        details.addView(ui.divider())
         on = Switch(this).apply {
-            text = "On (expands when typed)"
+            text = "Expands when typed"
+            typeface = Fonts.sans(this@EditorActivity, 600)
+            textSize = 15f
+            setTextColor(Palette.INK)
             isChecked = s?.enabled ?: true
-            setPadding(0, dp(14f), 0, dp(6f))
+            thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.SUN, Palette.CARD))
+            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.INK, 0xFFD9CFBA.toInt()))
+            setPadding(dp(14f), 0, dp(14f), 0)
+            minHeight = dp(54f)
         }
-        form.addView(on, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        details.addView(on, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        form.addView(details, ui.matchWidth(top = 20f))
 
-        val actions = row().apply { setPadding(0, dp(12f), 0, 0) }
-        saveButton = button("Save") { save() }
-        actions.addView(saveButton, wrap())
-        actions.addView(button("Cancel") { leave() }, wrap())
-        form.addView(actions)
         if (s != null) {
-            form.addView(button("Delete…") { confirmDelete() }.apply { setTextColor(alert) }, wrap().apply { topMargin = dp(18f) })
+            form.addView(ui.quiet("Delete snippet…", Palette.ALERT) { confirmDelete() }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48f)).apply {
+                    topMargin = dp(14f)
+                    gravity = Gravity.CENTER_HORIZONTAL
+                }
+            })
         }
 
         state?.let {
@@ -198,10 +259,35 @@ internal class EditorActivity : Screen() {
         abbreviation.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(e: Editable?) = scheduleCheck()
+            override fun afterTextChanged(e: Editable?) {
+                showPreview()
+                scheduleCheck()
+            }
         })
+        content.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(e: Editable?) = showPreview()
+        })
+        showPreview()
         if (s == null) abbreviation.requestFocus()
         if (s != null || abbreviation.text.isNotEmpty()) scheduleCheck()
+    }
+
+    /** The preview card: the abbreviation as typed (or an example) and what it becomes. */
+    private fun showPreview() {
+        previewAbbreviation.text = abbreviation.text.toString().ifEmpty { ";sig" }
+        previewText.text = content.text.toString().ifEmpty { "Best regards,\nAlex" }
+        previewText.alpha = if (content.text.isEmpty()) 0.55f else 1f
+    }
+
+    /** Puts [macro] where the cursor is in the content (or at its end). */
+    private fun insert(macro: String) {
+        val start = content.selectionStart.takeIf { it >= 0 } ?: content.text.length
+        val end = content.selectionEnd.takeIf { it >= 0 } ?: start
+        content.text.replace(minOf(start, end), maxOf(start, end), macro)
+        content.requestFocus()
+        content.setSelection(minOf(start, end) + macro.length)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -236,15 +322,18 @@ internal class EditorActivity : Screen() {
     private fun showProblem(found: AbbreviationProblem?, typed: String) {
         problem = found
         otherId = (found as? AbbreviationProblem.Taken)?.id?.ifEmpty { null }
-        val words = found?.let { words(it, typed) }
+        val quiet = found is AbbreviationProblem.Empty && !tried
+        val words = if (quiet) null else found?.let { words(it, typed) }
         abbreviationMessage.text = words ?: ""
         abbreviationMessage.visibility = if (words == null) View.GONE else View.VISIBLE
+        abbreviationHelp.visibility = if (words == null) View.VISIBLE else View.GONE
+        abbreviation.isActivated = words != null
         showOther.visibility = if (otherId != null) View.VISIBLE else View.GONE
     }
 
     /** The UX specification's words for [p] (§4.3, messages under the Abbreviation field). */
     private fun words(p: AbbreviationProblem, typed: String): CharSequence = when (p) {
-        is AbbreviationProblem.Empty -> "Type an abbreviation."
+        is AbbreviationProblem.Empty -> "Type a few letters to use as the shortcut."
         is AbbreviationProblem.Spaces -> "An abbreviation cannot contain spaces."
         is AbbreviationProblem.TooLong -> "An abbreviation can be at most 64 characters."
         is AbbreviationProblem.Unprintable -> "An abbreviation cannot contain characters that cannot be typed."
@@ -285,6 +374,7 @@ internal class EditorActivity : Screen() {
 
     private fun save() {
         if (busy) return
+        tried = true
         busy = true
         saveButton.isEnabled = false
         val draft = draft()

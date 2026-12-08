@@ -11,7 +11,7 @@ import uniffi.iamb_ffi.ImeEngine
 import uniffi.iamb_ffi.LibrarySnippet
 
 /**
- * "Iamb" in the text menu (next to Copy and Paste), for any app and any keyboard, with no special permission
+ * "lambexpand" in the text menu (next to Copy and Paste), for any app and any keyboard, with no special permission
  * (Android's PROCESS_TEXT). The selected text is replaced by its snippet when it is an abbreviation; otherwise
  * a list of the snippets opens and the one picked replaces the selection.
  */
@@ -35,7 +35,7 @@ class TextMenuActivity : Activity() {
                 return@engine
             }
             if (built == null) {
-                Toast.makeText(this, "Iamb's snippets could not load.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "$APP_NAME's snippets could not load.", Toast.LENGTH_SHORT).show()
                 finish()
                 return@engine
             }
@@ -59,7 +59,7 @@ class TextMenuActivity : Activity() {
     private fun pick(e: ImeEngine, snippets: List<LibrarySnippet>) {
         if (isFinishing || isDestroyed) return
         if (snippets.isEmpty()) {
-            Toast.makeText(this, "No snippets yet. Open Iamb to add some.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No snippets yet. Open $APP_NAME to add some.", Toast.LENGTH_SHORT).show()
             finish()
             return
         }

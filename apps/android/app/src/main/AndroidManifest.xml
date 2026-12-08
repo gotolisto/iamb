@@ -16,7 +16,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="Iamb"
+        android:label="lambexpand"
         android:theme="@style/Theme.Iamb"
         android:supportsRtl="true">
 
@@ -30,12 +30,17 @@
             </intent-filter>
         </activity>
 
-        <!-- The library and the snippet editor: they write library.db, never the network (ADR-0036 point 3). -->
+        <!-- The welcome, the setup steps, the practice field and settings: no network (ADR-0036 point 3). -->
         <activity
-            android:name=".LibraryActivity"
+            android:name=".OnboardingActivity"
             android:exported="false"
-            android:label="Library"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
+
+        <!-- The snippet editor: it writes library.db, never the network (ADR-0036 point 3). -->
 
         <activity
             android:name=".EditorActivity"
@@ -43,12 +48,12 @@
             android:label="Snippet"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- "Iamb" in the text menu next to Copy and Paste: no special permission. -->
+        <!-- "lambexpand" in the text menu next to Copy and Paste: no special permission. -->
         <activity
             android:name=".TextMenuActivity"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:label="Iamb"
+            android:label="lambexpand"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
@@ -74,7 +79,7 @@
         <service
             android:name=".IambIme"
             android:exported="true"
-            android:label="Iamb"
+            android:label="lambexpand"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />

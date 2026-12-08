@@ -1,14 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A key with a spark: a short abbreviation becomes the full text. Kept inside the adaptive icon's 66dp safe zone. -->
+<!-- The app icon: the compact lamb inside the adaptive icon's safe zone, on cream (@color/icon_background). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M38,36 L70,36 A6,6 0 0 1 76,42 L76,66 A6,6 0 0 1 70,72 L38,72 A6,6 0 0 1 32,66 L32,42 A6,6 0 0 1 38,36 Z" />
-    <path
-        android:fillColor="#0F766E"
-        android:pathData="M57,40 L45,56 L53,56 L50,68 L63,50 L55,50 Z" />
+    <group android:scaleX="0.36" android:scaleY="0.36" android:translateX="10.80" android:translateY="7.92">
+        <path android:pathData="M70 96C48 84 26 94 30 108C34 120 56 118 72 108Z"
+            android:fillColor="#1A1814" />
+        <path android:pathData="M170 96C192 84 214 94 210 108C206 120 184 118 168 108Z"
+            android:fillColor="#1A1814" />
+        <path android:pathData="M120.0 42.0A14.5 14.5 0 0 1 143.7 46.4A14.2 14.2 0 0 1 163.8 59.0A13.9 13.9 0 0 1 177.3 77.8A13.6 13.6 0 0 1 182.0 100.0A13.6 13.6 0 0 1 177.3 122.2A13.9 13.9 0 0 1 163.8 141.0A14.2 14.2 0 0 1 143.7 153.6A14.5 14.5 0 0 1 120.0 158.0A14.5 14.5 0 0 1 96.3 153.6A14.2 14.2 0 0 1 76.2 141.0A13.9 13.9 0 0 1 62.7 122.2A13.6 13.6 0 0 1 58.0 100.0A13.6 13.6 0 0 1 62.7 77.8A13.9 13.9 0 0 1 76.2 59.0A14.2 14.2 0 0 1 96.3 46.4A14.5 14.5 0 0 1 120.0 42.0Z"
+            android:fillColor="#FFC83D" />
+        <path android:pathData="M90 146C95 156 97 163 97 172L143 172C143 163 145 156 150 146Z"
+            android:fillColor="#FFC83D" />
+        <path android:pathData="M120 76C140 76 149 92 147 108C145 126 134 138 120 138C106 138 95 126 93 108C91 92 100 76 120 76Z"
+            android:fillColor="#1A1814" />
+        <path android:pathData="M96,79.0 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0 Z"
+            android:fillColor="#FFC83D" />
+        <path android:pathData="M110,73.0 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0 Z"
+            android:fillColor="#FFC83D" />
+        <path android:pathData="M124,79.0 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0 Z"
+            android:fillColor="#FFC83D" />
+        <path android:pathData="M103,104.0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z"
+            android:fillColor="#FFFCF6" />
+        <path android:pathData="M125,104.0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z"
+            android:fillColor="#FFFCF6" />
+        <path android:pathData="M107.4,102.5 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0 Z"
+            android:fillColor="#1A1814" />
+        <path android:pathData="M129.4,102.5 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0 Z"
+            android:fillColor="#1A1814" />
+        <path android:pathData="M113 121Q116.5 125 120 121Q123.5 125 127 121"
+            android:strokeColor="#FFFCF6"
+            android:strokeWidth="3"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path android:pathData="M102,176.0 H138 A6,6 0 0 1 144,182 V182 A6,6 0 0 1 138,188 H102 A6,6 0 0 1 96,182 V182 A6,6 0 0 1 102,176 Z"
+            android:fillColor="#1A1814" />
+        <path android:pathData="M105,192.0 H135 A6,6 0 0 1 141,198 V198 A6,6 0 0 1 135,204 H105 A6,6 0 0 1 99,198 V198 A6,6 0 0 1 105,192 Z"
+            android:fillColor="#1A1814" />
+        <path android:pathData="M111,208.0 H129 A5,5 0 0 1 134,213 V213 A5,5 0 0 1 129,218 H111 A5,5 0 0 1 106,213 V213 A5,5 0 0 1 111,208 Z"
+            android:fillColor="#1A1814" />
+    </group>
 </vector>

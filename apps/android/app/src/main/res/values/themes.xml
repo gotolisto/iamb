@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The app screen: no action bar (the screen draws its own title), light, dark status bar icons. -->
+    <!-- The app screen: light and warm in both day and night mode (the redesign is light only). No action bar
+         (each screen draws its own title); dark status bar icons on the cream background. -->
     <style name="Theme.Iamb" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/cream</item>
+        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:colorControlActivated">@color/ink</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>

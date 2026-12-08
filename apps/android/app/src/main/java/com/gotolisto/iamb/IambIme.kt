@@ -398,12 +398,12 @@ class IambIme : InputMethodService() {
             problem != null -> { view.text = "⚠  $problem"; view.setTextColor(p.warning) }
             shownNote != null -> { view.text = "ⓘ  $shownNote"; view.setTextColor(p.text) }
             passwordField -> { view.text = "🔒  Password field: snippets are off here"; view.setTextColor(p.muted) }
-            ownField -> { view.text = "Iamb's editor: snippets do not expand here"; view.setTextColor(p.muted) }
+            ownField -> { view.text = "$APP_NAME's editor: snippets do not expand here"; view.setTextColor(p.muted) }
             else -> {
                 val count = Library.snippets?.count { it.enabled }
                 view.text = when (count) {
                     null -> "Snippets on"
-                    0 -> "No snippets yet  ·  open Iamb to add some"
+                    0 -> "No snippets yet  ·  open $APP_NAME to add some"
                     1 -> "Snippets on  ·  1 snippet"
                     else -> "Snippets on  ·  $count snippets"
                 }

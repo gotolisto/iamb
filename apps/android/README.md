@@ -1,13 +1,16 @@
-# Iamb for Android: test build
+# lambexpand for Android: test build
+
+The app shows the name **lambexpand**; the code, the package (`com.gotolisto.iamb`) and the sync names keep
+"iamb".
 
 Snippets on Android with the same Rust engine as the desktop app, in three ways (ADR-0035):
 
 1. **With your own keyboard** (recommended): an Accessibility service, `IambAccessibility`. Each time a text
    field changes, it feeds the word before the caret to the engine and, if that word is an abbreviation followed
    by a delimiter, sets the field's text and caret.
-2. **The text menu**, nothing to turn on: select an abbreviation and tap **Iamb** next to Copy and Paste
+2. **The text menu**, nothing to turn on: select an abbreviation and tap **lambexpand** next to Copy and Paste
    (`TextMenuActivity`, Android's `PROCESS_TEXT`). Any other selection opens a list of snippets.
-3. **The Iamb keyboard** (`IambIme`), for people who prefer it: QWERTY with shift and caps lock, numbers and
+3. **The lambexpand keyboard** (`IambIme`), for people who prefer it: QWERTY with shift and caps lock, numbers and
    symbols, a key to switch keyboards. The Accessibility service pauses while it is the active keyboard.
 
 This is the **test build**. It can sign in to sync (ADR-0036); the keyboard, the Accessibility service and the
@@ -20,15 +23,23 @@ gets them by importing the library file exported on a computer (JSON, or a CSV o
 library is empty, by adding four examples (`Examples.kt`) that become ordinary snippets, by writing them in the
 app's editor, or by signing in to sync (below).
 
-`LibraryActivity` lists every personal snippet by folder, with a search field over abbreviations, labels and
-content. `EditorActivity` adds, changes and deletes one snippet: abbreviation, label, content, folder and the On
+The screens (light, warm design; `Ui.kt` holds the palette, the fonts in `assets/fonts` and the shared parts;
+`Screen.kt` the layout, top bar and bottom tabs):
+
+- `MainActivity`: the snippets, with a search field over abbreviations, labels and content, folder chips that
+  wrap, and a status pill that says whether expansion is on. The first run opens the welcome.
+- `OnboardingActivity`: the welcome, turning on the Accessibility service (with what it can and cannot see) and
+  a practice field (the **Try** tab).
+- `SettingsActivity`: account and sync, where snippets expand, import, examples and privacy.
+
+`EditorActivity` adds, changes and deletes one snippet: abbreviation, label, content, folder and the On
 switch, with the desktop's messages under the abbreviation (UX specification §4.3), checked as the user types; a
 taken abbreviation blocks saving and names the other snippet and its folder. Saving is explicit, and leaving
 with unsaved changes asks first. Trigger, case, tags and formatting are kept as they are (set them on a
 computer); a new snippet takes its folder's defaults and abbreviation prefix. The calls are in
 `crates/iamb-ffi/src/editing.rs`; every change goes through `iamb-store`, so it lands in the outbox, the
 keyboard reads the library again, and `:sync` sends it a few seconds later (`SyncRequests.soon`). As on the
-desktop, nothing expands in Iamb's own editor: its fields and the library's search field carry
+desktop, nothing expands in the app's own editor: its fields and the library's search field carry
 `Expansion.NO_EXPAND` (private IME options for the keyboard, accessibility extras for the service).
 
 `SnippetLibrary` (`crates/iamb-ffi/src/library.rs`) opens the database for one call and closes it, under
@@ -159,12 +170,12 @@ touches `apps/android` or the crates the app is built from, and on demand (Actio
    be signed in). It is a zip with one `.apk` inside.
 2. Copy the `.apk` to the phone (USB, Drive, email to yourself) and open it. Android asks to allow installing
    from this source; allow it for that one app.
-3. Open Iamb and follow the steps on its screen (each one shows a check mark when done). For the Accessibility
+3. Open lambexpand and follow the steps on its screen (each one shows a check mark when done). For the Accessibility
    service on Android 13 and later, allow restricted settings first (above).
 
 Every build is signed with the same test key (`app/debug.keystore`, committed on purpose: it signs test builds
 only, and its password is the public default `android`) and numbered with the CI run number, so a newer build
-installs over an older one. Builds from before this change were signed with a throwaway key: uninstall that Iamb
+installs over an older one. Builds from before this change were signed with a throwaway key: uninstall that build
 once. A Play Store release needs its own secret key, kept out of the repository.
 
 ## Build and run it yourself (Windows, PowerShell)
