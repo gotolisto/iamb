@@ -334,7 +334,13 @@ class AccountActivity : Activity() {
         is SyncException.SignedIn -> "This phone is signed in already."
         is SyncException.SignedOut -> "This phone is not signed in."
         is SyncException.NotConfigured -> "Sync is not set up in this test build."
-        is SyncException.Library -> "The library is busy. Try again in a moment."
+        // Only a held lock is "busy"; anything else (a file or database error) is said as it is, in the few
+        // content-free words the sync library gives, so a real fault is not hidden behind "busy".
+        is SyncException.Library -> {
+            val why = e.message.orEmpty().removePrefix("library: ").trim()
+            if (why.contains("locked")) "The library is busy. Try again in a moment."
+            else "The library could not be opened (${why.ifEmpty { "unknown error" }}). Try again, and tell us if it keeps happening."
+        }
         is SyncException.Stopped -> if (e.message.orEmpty().contains("Plan")) PLAN_WORDS else STOPPED_WORDS
         else -> "Something went wrong. Try again."
     }
