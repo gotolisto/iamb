@@ -24,9 +24,11 @@ use serde_json::json;
 
 mod device;
 mod live;
+mod play;
 mod state;
 
 pub use live::{LiveEvent, LiveLink};
+pub use play::PlayClaim;
 
 use device::PhoneDevice;
 use state::{PendingSignIn, StateDir};
@@ -542,6 +544,7 @@ fn problem_code(e: &SyncError) -> &'static str {
         SyncError::RateLimited => "rate_limited",
         SyncError::SessionEnded | SyncError::SignedOut => "session_ended",
         SyncError::UpgradeRequired => "upgrade_required",
+        SyncError::Stopped(s) if s == "Plan" => "plan",
         SyncError::Stopped(_) => "stopped",
         SyncError::Library(_) => "library",
         _ => "failed",
@@ -619,14 +622,16 @@ mod tests {
     }
 
     /// Answers one HTTP request with `body` and hands back what was asked.
-    fn answer_once(body: &'static str) -> (String, std::thread::JoinHandle<String>) {
+    pub(crate) fn answer_once(body: &'static str) -> (String, std::thread::JoinHandle<String>) {
         let (url, all) = answer_each(vec![body]);
         let one = std::thread::spawn(move || all.join().expect("server").concat());
         (url, one)
     }
 
     /// Answers one HTTP request per body, in order, and hands back what was asked.
-    fn answer_each(bodies: Vec<&'static str>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+    pub(crate) fn answer_each(
+        bodies: Vec<&'static str>,
+    ) -> (String, std::thread::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}", listener.local_addr().expect("addr"));
         let handle = std::thread::spawn(move || {

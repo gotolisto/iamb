@@ -270,23 +270,36 @@ impl ImeEngine {
     }
 
     /// Builds an engine over the library's personal snippets, with its date, time and delimiter
-    /// settings. The engine starts suspended, as with [`Self::new`].
+    /// settings. The engine starts suspended, as with [`Self::new`]. With `on_limit`, only that
+    /// many of the snippets that are on expand: the oldest ones (`LibrarySnippet::on_order`). The
+    /// app's free plan sets it; the library itself is not changed, so nothing syncs.
     ///
     /// # Errors
     /// The library could not be opened or read.
     #[uniffi::constructor]
-    pub fn from_library(library: Arc<SnippetLibrary>) -> Result<Arc<Self>, FfiError> {
+    pub fn from_library(
+        library: Arc<SnippetLibrary>,
+        on_limit: Option<u32>,
+    ) -> Result<Arc<Self>, FfiError> {
         let (snippets, settings) = library.reference_set()?;
-        Ok(Self::over(built_from(snippets, settings)))
+        Ok(Self::over(built_from(
+            library::within(snippets, on_limit),
+            settings,
+        )))
     }
 
-    /// Reads the library again (after an import, an edit or a sync). Typing in progress is kept.
+    /// Reads the library again (after an import, an edit, a sync or a change of plan), with
+    /// `on_limit` as in [`Self::from_library`]. Typing in progress is kept.
     ///
     /// # Errors
     /// The library could not be opened or read; the engine keeps its snippets.
-    pub fn reload(&self, library: Arc<SnippetLibrary>) -> Result<(), FfiError> {
+    pub fn reload(
+        &self,
+        library: Arc<SnippetLibrary>,
+        on_limit: Option<u32>,
+    ) -> Result<(), FfiError> {
         let (snippets, settings) = library.reference_set()?;
-        self.replace(built_from(snippets, settings));
+        self.replace(built_from(library::within(snippets, on_limit), settings));
         Ok(())
     }
 

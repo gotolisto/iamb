@@ -7,6 +7,7 @@
 //! (`iamb_store::personal`), so a library imported from a computer expands the same on the phone.
 //! Nothing here touches the network.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -42,6 +43,12 @@ pub struct LibrarySnippet {
     pub preview: String,
     /// Whether it expands (a disabled snippet is listed but never expands).
     pub enabled: bool,
+    /// Where it stands among the snippets that are on, oldest first (0 for the oldest), or `None`
+    /// when it is off. A limit on how many snippets are on ([`ImeEngine::from_library`]) keeps
+    /// the ones whose place is below it.
+    ///
+    /// [`ImeEngine::from_library`]: crate::ImeEngine::from_library
+    pub on_order: Option<u32>,
 }
 
 /// The kind of library file to import.
@@ -87,6 +94,7 @@ impl SnippetLibrary {
     /// The library could not be opened or read.
     pub fn snippets(&self) -> Result<Vec<LibrarySnippet>, FfiError> {
         let (snippets, _) = self.reference_set()?;
+        let order = on_order(&snippets);
         let mut list: Vec<LibrarySnippet> = snippets
             .iter()
             .map(|s| LibrarySnippet {
@@ -96,6 +104,7 @@ impl SnippetLibrary {
                 label: s.label.clone(),
                 preview: preview(&s.body),
                 enabled: s.enabled,
+                on_order: order.get(&s.meta.id).copied(),
             })
             .collect();
         list.sort_by_cached_key(|s| (s.abbreviation.to_lowercase(), s.abbreviation.clone()));
@@ -153,6 +162,32 @@ impl SnippetLibrary {
         let (store, profile) = self.open()?;
         reference_set(&store, profile).map_err(|e| library(&e))
     }
+}
+
+/// The place of each snippet that is on among those that are on, oldest first (creation time,
+/// then id): the order in which a limit on how many are on keeps them.
+pub(crate) fn on_order(snippets: &[Snippet]) -> HashMap<Id, u32> {
+    let mut on: Vec<&Snippet> = snippets.iter().filter(|s| s.enabled).collect();
+    on.sort_by_key(|s| (s.meta.created_at, s.meta.id));
+    on.iter()
+        .enumerate()
+        .map(|(i, s)| (s.meta.id, u32::try_from(i).unwrap_or(u32::MAX)))
+        .collect()
+}
+
+/// `snippets` with only the first `limit` of those that are on left on ([`on_order`]); all of
+/// them when there is no limit.
+pub(crate) fn within(mut snippets: Vec<Snippet>, limit: Option<u32>) -> Vec<Snippet> {
+    let Some(limit) = limit else {
+        return snippets;
+    };
+    let order = on_order(&snippets);
+    for s in &mut snippets {
+        if order.get(&s.meta.id).is_some_and(|&place| place >= limit) {
+            s.enabled = false;
+        }
+    }
+    snippets
 }
 
 pub(crate) fn library(e: &iamb_store::StoreError) -> FfiError {
@@ -255,7 +290,7 @@ mod tests {
         assert_eq!(listed[0].label, "Away");
         assert_eq!(listed[1].preview, "on my way, see you");
 
-        let engine = ImeEngine::from_library(Arc::clone(&lib)).expect("engine");
+        let engine = ImeEngine::from_library(Arc::clone(&lib), None).expect("engine");
         engine.start_input("notes".into(), false);
         let edits: Vec<ImeAction> = "brb "
             .chars()
@@ -285,15 +320,60 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_keeps_only_the_oldest_snippets_that_are_on() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let lib = SnippetLibrary::new(dir.path().join("library").to_string_lossy().into_owned());
+        let csv = dir.path().join("s.csv");
+        std::fs::write(
+            &csv,
+            "abbreviation,body\nbrb,be right back\nomw,on my way\n",
+        )
+        .expect("csv");
+        lib.import_file(csv.to_string_lossy().into_owned(), ImportFormat::Csv)
+            .expect("import");
+        let listed = lib.snippets().expect("listed");
+        let mut places: Vec<u32> = listed.iter().filter_map(|s| s.on_order).collect();
+        places.sort_unstable();
+        assert_eq!(places, [0, 1]);
+        let first = listed
+            .iter()
+            .find(|s| s.on_order == Some(0))
+            .expect("oldest");
+        let second = listed
+            .iter()
+            .find(|s| s.on_order == Some(1))
+            .expect("newer");
+
+        let expands = |engine: &ImeEngine, word: &str| {
+            engine.start_input("notes".into(), false);
+            let found = format!("{word} ")
+                .chars()
+                .flat_map(|c| engine.on_char(c.to_string()))
+                .any(|a| matches!(a, ImeAction::TypeText { .. }));
+            engine.finish_input();
+            found
+        };
+        let engine = ImeEngine::from_library(Arc::clone(&lib), Some(1)).expect("engine");
+        assert!(expands(&engine, &first.abbreviation));
+        assert!(!expands(&engine, &second.abbreviation));
+        engine.reload(Arc::clone(&lib), None).expect("reload");
+        assert!(expands(&engine, &second.abbreviation));
+        engine.reload(Arc::clone(&lib), Some(0)).expect("reload");
+        assert!(!expands(&engine, &first.abbreviation));
+        // The limit is the engine's: the library still has both on.
+        assert!(lib.snippets().expect("listed").iter().all(|s| s.enabled));
+    }
+
+    #[test]
     fn reload_picks_up_an_import() {
         let dir = tempfile::tempdir().expect("tempdir");
         let lib = SnippetLibrary::new(dir.path().join("library").to_string_lossy().into_owned());
-        let engine = ImeEngine::from_library(Arc::clone(&lib)).expect("engine");
+        let engine = ImeEngine::from_library(Arc::clone(&lib), None).expect("engine");
         let csv = dir.path().join("s.csv");
         std::fs::write(&csv, "abbreviation,body\nty,thank you\n").expect("csv");
         lib.import_file(csv.to_string_lossy().into_owned(), ImportFormat::Csv)
             .expect("import");
-        engine.reload(Arc::clone(&lib)).expect("reload");
+        engine.reload(Arc::clone(&lib), None).expect("reload");
         engine.start_input("notes".into(), false);
         let edits: Vec<ImeAction> = "ty "
             .chars()

@@ -407,7 +407,7 @@ mod tests {
     }
 
     fn expands(lib: &Arc<SnippetLibrary>, typed: &str) -> Option<String> {
-        let engine = ImeEngine::from_library(Arc::clone(lib)).expect("engine");
+        let engine = ImeEngine::from_library(Arc::clone(lib), None).expect("engine");
         engine.start_input("notes".into(), false);
         typed
             .chars()

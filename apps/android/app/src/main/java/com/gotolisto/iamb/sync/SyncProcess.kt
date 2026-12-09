@@ -87,6 +87,7 @@ object SyncProcess {
         } catch (e: SyncException.RateLimited) {
             true
         } catch (e: SyncException.Library) {
+            Log.w(TAG, "the round could not use the library: ${e.message}")
             true
         } catch (e: SyncException) {
             Log.w(TAG, "the round did not finish: ${e.javaClass.simpleName}")

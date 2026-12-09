@@ -1,13 +1,16 @@
-# Iamb for Android: test build
+# lambexpand for Android: test build
+
+The app shows the name **lambexpand**; the code, the package (`com.gotolisto.iamb`) and the sync names keep
+"iamb".
 
 Snippets on Android with the same Rust engine as the desktop app, in three ways (ADR-0035):
 
 1. **With your own keyboard** (recommended): an Accessibility service, `IambAccessibility`. Each time a text
    field changes, it feeds the word before the caret to the engine and, if that word is an abbreviation followed
    by a delimiter, sets the field's text and caret.
-2. **The text menu**, nothing to turn on: select an abbreviation and tap **Iamb** next to Copy and Paste
+2. **The text menu**, nothing to turn on: select an abbreviation and tap **lambexpand** next to Copy and Paste
    (`TextMenuActivity`, Android's `PROCESS_TEXT`). Any other selection opens a list of snippets.
-3. **The Iamb keyboard** (`IambIme`), for people who prefer it: QWERTY with shift and caps lock, numbers and
+3. **The lambexpand keyboard** (`IambIme`), for people who prefer it: QWERTY with shift and caps lock, numbers and
    symbols, a key to switch keyboards. The Accessibility service pauses while it is the active keyboard.
 
 This is the **test build**. It can sign in to sync (ADR-0036); the keyboard, the Accessibility service and the
@@ -20,15 +23,23 @@ gets them by importing the library file exported on a computer (JSON, or a CSV o
 library is empty, by adding four examples (`Examples.kt`) that become ordinary snippets, by writing them in the
 app's editor, or by signing in to sync (below).
 
-`LibraryActivity` lists every personal snippet by folder, with a search field over abbreviations, labels and
-content. `EditorActivity` adds, changes and deletes one snippet: abbreviation, label, content, folder and the On
+The screens (light, warm design; `Ui.kt` holds the palette, the fonts in `assets/fonts` and the shared parts;
+`Screen.kt` the layout, top bar and bottom tabs):
+
+- `MainActivity`: the snippets, with a search field over abbreviations, labels and content, folder chips that
+  wrap, and a status pill that says whether expansion is on. The first run opens the welcome.
+- `OnboardingActivity`: the welcome, turning on the Accessibility service (with what it can and cannot see) and
+  a practice field (the **Try** tab).
+- `SettingsActivity`: account and sync, where snippets expand, import, examples and privacy.
+
+`EditorActivity` adds, changes and deletes one snippet: abbreviation, label, content, folder and the On
 switch, with the desktop's messages under the abbreviation (UX specification §4.3), checked as the user types; a
 taken abbreviation blocks saving and names the other snippet and its folder. Saving is explicit, and leaving
 with unsaved changes asks first. Trigger, case, tags and formatting are kept as they are (set them on a
 computer); a new snippet takes its folder's defaults and abbreviation prefix. The calls are in
 `crates/iamb-ffi/src/editing.rs`; every change goes through `iamb-store`, so it lands in the outbox, the
 keyboard reads the library again, and `:sync` sends it a few seconds later (`SyncRequests.soon`). As on the
-desktop, nothing expands in Iamb's own editor: its fields and the library's search field carry
+desktop, nothing expands in the app's own editor: its fields and the library's search field carry
 `Expansion.NO_EXPAND` (private IME options for the keyboard, accessibility extras for the service).
 
 `SnippetLibrary` (`crates/iamb-ffi/src/library.rs`) opens the database for one call and closes it, under
@@ -36,6 +47,32 @@ desktop, nothing expands in Iamb's own editor: its fields and the library's sear
 snippets in the desktop's order (`iamb_store::personal`), with the library's date, time and delimiter settings.
 In the app, `Library.kt` does every database call on one background thread and, after a change, tells the
 keyboard, the Accessibility service and the screen to read the library again (`ImeEngine.reload`).
+
+## Plans
+
+Three plans, named after wool from the plainest to the finest (`Plan.kt`, `sync/PlansActivity.kt`):
+
+- **Lambswool**, free forever: any number of snippets, 10 of them on at a time. The engine enforces it
+  (`ImeEngine.fromLibrary(library, onLimit)`): only the oldest 10 snippets that are on expand
+  (`LibrarySnippet.onOrder`); the others show as "paused". The library is not changed, so nothing about the plan
+  syncs. The editor warns before an 11th snippet goes on.
+- **Merino**, a Google Play subscription: every snippet on, and sync (signing in needs Merino).
+- **Cashmere**, for teams: not sold yet. "Join the Cashmere waitlist" opens `IAMB_WAITLIST_URL` (a repository
+  variable, e.g. a sign-up form) or, without one, only remembers the request.
+
+Google Play Billing runs in `:sync`, like every library (`sync/PlayBilling.kt`). The plans screen and a daily
+check (`sync/PlanCheck`, also run when the app opens) ask Play which plan the person has and keep the answer in
+`plan` in the no-backup files; the main process reads it and the engines reload. While Play does not sell Merino
+to the app (any build not installed from Play), the phone keeps the plan it had: Lambswool in a release build,
+Merino in a test build, whose Plans screen can switch between the two.
+
+To sell Merino, create in Play Console a subscription with the product id `merino` and two base plans,
+`monthly` and `yearly` (the screen shows Play's prices in the buyer's currency), each with an offer that has a
+7-day free trial. Purchases are acknowledged by the app. While signed in, the `:sync` process hands each purchase
+to the server (`sync/PlayClaims.kt`, `SyncAgent.claimPlayPurchase`: after buying, after signing in, and at the
+daily check), which checks it with Google and puts the account on Merino (`server/README.md`, Plans). Once the
+operator makes sync need a plan, a round without one ends with the problem `plan`, and the account screen says
+"Sync comes with Merino" with a way to the plans.
 
 ## Sync (ADR-0036)
 
@@ -159,12 +196,12 @@ touches `apps/android` or the crates the app is built from, and on demand (Actio
    be signed in). It is a zip with one `.apk` inside.
 2. Copy the `.apk` to the phone (USB, Drive, email to yourself) and open it. Android asks to allow installing
    from this source; allow it for that one app.
-3. Open Iamb and follow the steps on its screen (each one shows a check mark when done). For the Accessibility
+3. Open lambexpand and follow the steps on its screen (each one shows a check mark when done). For the Accessibility
    service on Android 13 and later, allow restricted settings first (above).
 
 Every build is signed with the same test key (`app/debug.keystore`, committed on purpose: it signs test builds
 only, and its password is the public default `android`) and numbered with the CI run number, so a newer build
-installs over an older one. Builds from before this change were signed with a throwaway key: uninstall that Iamb
+installs over an older one. Builds from before this change were signed with a throwaway key: uninstall that build
 once. A Play Store release needs its own secret key, kept out of the repository.
 
 ## Build and run it yourself (Windows, PowerShell)

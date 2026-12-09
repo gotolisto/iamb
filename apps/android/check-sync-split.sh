@@ -13,18 +13,18 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 src="$here/app/src/main/java/com/gotolisto/iamb"
 fail=0
 
-# 1. Only the sync process's files may touch the sync library or Firebase. SyncRequests.kt is shared by both
+# 1. Only the sync process's files may touch the sync library, Firebase or Google Play Billing. SyncRequests.kt is shared by both
 #    processes.
 for f in "$src"/*.kt "$src/sync/SyncRequests.kt"; do
-  if grep -qE 'uniffi\.iamb_sync_ffi|com\.google\.firebase|com\.google\.android\.gms' "$f"; then
-    echo "error: ${f#"$here"/} uses the sync library or Firebase, but runs in the main process" >&2
+  if grep -qE 'uniffi\.iamb_sync_ffi|com\.google\.firebase|com\.google\.android\.gms|com\.android\.billingclient' "$f"; then
+    echo "error: ${f#"$here"/} uses the sync library, Firebase or Billing, but runs in the main process" >&2
     fail=1
   fi
 done
 
 # 2. The main process's files start the sync code only by name or through SyncRequests.
 for f in "$src"/*.kt; do
-  if grep -nE '\b(SyncProcess|KeystoreVault|SyncJob|AccountActivity|LiveService|IambMessagingService|Push)\b' "$f" | grep -v '"com\.gotolisto\.iamb\.sync\.' >&2; then
+  if grep -nE '\b(SyncProcess|KeystoreVault|SyncJob|AccountActivity|LiveService|IambMessagingService|Push|PlansActivity|PlanCheck|PlayBilling)\b' "$f" | grep -v '"com\.gotolisto\.iamb\.sync\.' >&2; then
     echo "error: ${f#"$here"/} refers to code of the sync process (start it by name instead)" >&2
     fail=1
   fi

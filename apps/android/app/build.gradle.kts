@@ -14,6 +14,9 @@ plugins {
 /** [value] with only letters, digits and `:/._-` kept (null reads as empty). */
 fun plain(value: String?): String = (value ?: "").filter { it.isLetterOrDigit() || it in ":/._-" }
 
+/** A Java string literal of the web address [value] (null reads as empty); only characters of an address are kept. */
+fun link(value: String?): String = "\"" + (value ?: "").filter { it.isLetterOrDigit() || it in ":/._-?=&%~+#" } + "\""
+
 /** A Java string literal of [value] (null reads as empty); only letters, digits and `:/._-` are kept. */
 fun quoted(value: String?): String = "\"" + plain(value) + "\""
 
@@ -72,6 +75,10 @@ android {
         // without them; the Account screen then says sync is not set up. A publishable key, not a secret.
         buildConfigField("String", "IAMB_PROJECT_URL", quoted(System.getenv("IAMB_PROJECT_URL")))
         buildConfigField("String", "IAMB_PROJECT_KEY", quoted(System.getenv("IAMB_PROJECT_KEY")))
+
+        // Where "Join the Cashmere waitlist" leads (a sign-up form), as a repository variable. Empty: the app only
+        // remembers that the person asked.
+        buildConfigField("String", "IAMB_WAITLIST_URL", link(System.getenv("IAMB_WAITLIST_URL")))
 
         // Push (ADR-0036 point 5): the Firebase app's values, as repository variables (no google-services.json and
         // no Google plugin). Firebase's init provider, in ":sync", reads these resources; without an app id it sets
@@ -135,4 +142,6 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     // Push (ADR-0036 point 5): Firebase Cloud Messaging, used only by the ":sync" process (see SyncProcessManifest).
     implementation("com.google.firebase:firebase-messaging:24.1.0")
+    // The plans (Merino, a subscription): Google Play Billing, used only by the ":sync" process (sync/PlayBilling.kt).
+    implementation("com.android.billingclient:billing:7.1.1")
 }
