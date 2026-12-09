@@ -10,16 +10,16 @@ export type StepId = "welcome" | "permissions" | "snippet" | "try" | "done";
 
 export const HEADINGS: Record<StepId, string> = {
   welcome: "Type a few letters. Get the whole thing.",
-  permissions: "Let Iamb see and type keys",
+  permissions: "Let lambexpand see and type keys",
   snippet: "Make your first snippet",
   try: "Try it here",
-  done: "Iamb is running",
+  done: "lambexpand is running",
 };
 
 /** The heading of the "it worked" state of the Try step. */
 export const WORKED_HEADING = "That is all there is to it";
 /** The heading of the Try step when permissions were skipped (flow 1, "Skip for now"). */
-export const CANNOT_EXPAND_HEADING = "Iamb cannot expand yet";
+export const CANNOT_EXPAND_HEADING = "lambexpand cannot expand yet";
 
 /** The suggested abbreviation and why it starts with `;` (flow 1, step 3). */
 export const STARTER_ABBREVIATION = ";em";
@@ -73,12 +73,12 @@ export const PERMISSION_ROWS = [
   {
     kind: "input_monitoring",
     name: "Input Monitoring",
-    why: "Lets Iamb notice when you type an abbreviation.",
+    why: "Lets lambexpand notice when you type an abbreviation.",
   },
   {
     kind: "accessibility",
     name: "Accessibility",
-    why: "Lets Iamb type your snippet for you, and recognise password fields so it can stay out of them.",
+    why: "Lets lambexpand type your snippet for you, and recognise password fields so it can stay out of them.",
   },
 ] as const;
 
@@ -98,7 +98,7 @@ export function snippetProblem(f: SnippetFields): { field: "abbreviation" | "con
     return { field: "abbreviation", text: "Type the abbreviation to use." };
   }
   if (f.content.trim() === "") {
-    return { field: "content", text: "Type the text Iamb should type for you." };
+    return { field: "content", text: "Type the text lambexpand should type for you." };
   }
   return null;
 }
@@ -143,7 +143,7 @@ export function endsWithAbbreviation(textBeforeCaret: string, abbreviation: stri
 
 export const ENTER_HINT = {
   lead: "Enter does not expand a snippet.",
-  rest: " Apps act on Enter at once (they send the message or move on) before Iamb could type. Finish with a space or punctuation, or let this snippet expand without one.",
+  rest: " Apps act on Enter at once (they send the message or move on) before lambexpand could type. Finish with a space or punctuation, or let this snippet expand without one.",
   action: "Expand without a space",
 } as const;
 
@@ -173,19 +173,19 @@ export function firstCause(e: Evidence): Cause {
     return e.mac
       ? {
           kind: "no_keyboard",
-          lead: "Iamb is not seeing the keyboard.",
-          rest: " macOS sometimes needs Iamb’s helper to restart after a permission changes.",
+          lead: "lambexpand is not seeing the keyboard.",
+          rest: " macOS sometimes needs lambexpand’s helper to restart after a permission changes.",
           action: "Restart the helper",
         }
       : {
           kind: "no_keyboard",
-          lead: "Iamb is not seeing the keyboard.",
+          lead: "lambexpand is not seeing the keyboard.",
           rest: " Its background service is not running.",
           action: "Start it again",
         };
   }
   if (e.service.paused) {
-    return { kind: "paused", lead: "Iamb is paused.", rest: "", action: "Resume" };
+    return { kind: "paused", lead: "lambexpand is paused.", rest: "", action: "Resume" };
   }
   if (e.permissions && anyMissing(e.permissions)) {
     return { kind: "permission", lead: "A permission was turned off.", rest: "", action: "Fix" };
@@ -212,7 +212,7 @@ export function isMac(platform: string = typeof navigator === "undefined" ? "" :
   return /mac|iphone|ipad/i.test(platform);
 }
 
-/** Where Iamb lives when the window is closed (step 5). */
+/** Where lambexpand lives when the window is closed (step 5). */
 export function whereItLives(mac: boolean): string {
   return mac
     ? "It lives in the menu bar, at the top right of your screen."

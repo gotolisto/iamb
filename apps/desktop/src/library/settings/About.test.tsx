@@ -20,9 +20,9 @@ async function openAbout(r: ReturnType<typeof rig>) {
 describe("Settings → About", () => {
   it("shows the version, the licence, the source and the log folder", async () => {
     await openAbout(rig());
-    expect(await screen.findByText("Iamb 0.1.0")).toBeTruthy();
+    expect(await screen.findByText("lambexpand 0.1.0")).toBeTruthy();
     expect(screen.getByText("AGPL-3.0-or-later")).toBeTruthy();
-    expect(screen.getByText("/Users/test/Library/Application Support/Iamb/logs")).toBeTruthy();
+    expect(screen.getByText("/Users/test/Library/Application Support/lambexpand/logs")).toBeTruthy();
   });
 
   it("opens the log folder from the keyboard", async () => {
@@ -40,7 +40,7 @@ describe("Settings → About", () => {
     const user = await openAbout(r);
     await user.click(await screen.findByRole("button", { name: "Open the log folder" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Iamb could not open the folder. It is /Users/test/Library/Application Support/Iamb/logs.",
+      "lambexpand could not open the folder. It is /Users/test/Library/Application Support/lambexpand/logs.",
     );
   });
 

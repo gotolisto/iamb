@@ -1,6 +1,6 @@
 //! Directories for the current user only (the 2.8 review's finding 20; architecture §3.3).
 //!
-//! The default data root, `%APPDATA%\Iamb`, inherits the user profile's permissions, which
+//! The default data root, `%APPDATA%\lambexpand`, inherits the user profile's permissions, which
 //! admit the user, the system and administrators only. A data root chosen with `--data-dir`
 //! or `IAMB_DATA_DIR` inherits whatever its parent has: under `C:\Iamb` or on a shared drive
 //! every user of the machine could read the library, the logs and the pipe's secret. So the

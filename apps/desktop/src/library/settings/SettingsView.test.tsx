@@ -103,7 +103,7 @@ const CASES: Record<SettingKey, (r: Rig) => Promise<void>> = {
   },
   "ui.tray_icon": async (r) => {
     const user = await open(r);
-    const sw = screen.getByRole("switch", { name: "Show the Iamb icon in the notification area" });
+    const sw = screen.getByRole("switch", { name: "Show the lambexpand icon in the notification area" });
     expect(sw.getAttribute("aria-checked")).toBe("true");
     await user.click(sw);
     expect(stored(r, "ui.tray_icon")).toBe("off");
@@ -219,7 +219,7 @@ describe("the page", () => {
     await waitFor(() => expect(screen.getByRole("radio", { name: "Immediately" })).toHaveProperty("checked", true));
   });
 
-  it("cannot change anything while Iamb is not running", async () => {
+  it("cannot change anything while lambexpand is not running", async () => {
     const r = rig({}, { connection: "disconnected" });
     render(<SettingsView env={r.env} />);
     expect(await screen.findByText("Reading the settings…")).toBeTruthy();
@@ -231,7 +231,7 @@ describe("the page", () => {
     r.settings.setDown("unavailable");
     render(<SettingsView env={r.env} />);
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("Iamb is busy. Try again in a moment.");
+    expect(alert.textContent).toContain("lambexpand is busy. Try again in a moment.");
     r.settings.setDown(null);
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "General" })).toBeTruthy();
@@ -262,9 +262,9 @@ describe("General", () => {
 
   it("names the menu bar and the Dock on macOS", async () => {
     await open(rig({}, { mac: true }));
-    const sw = screen.getByRole("switch", { name: "Show the Iamb icon in the menu bar" });
+    const sw = screen.getByRole("switch", { name: "Show the lambexpand icon in the menu bar" });
     expect(sw.getAttribute("aria-describedby")).toBeTruthy();
-    expect(screen.getByText("Iamb keeps running without it. Open it from the Dock.")).toBeTruthy();
+    expect(screen.getByText("lambexpand keeps running without it. Open it from the Dock.")).toBeTruthy();
   });
 });
 
@@ -275,9 +275,9 @@ describe("Typing", () => {
     await user.click(screen.getByRole("checkbox", { name: "Enter" }));
     const dialog = screen.getByRole("dialog", { name: "Expand on Enter?" });
     expect(dialog.textContent).toContain(
-      "Apps act on Enter before Iamb can type: a chat sends the message, a dialog closes, a form moves on.",
+      "Apps act on Enter before lambexpand can type: a chat sends the message, a dialog closes, a form moves on.",
     );
-    expect(dialog.textContent).toContain("Turn it on only if you use Iamb in plain documents.");
+    expect(dialog.textContent).toContain("Turn it on only if you use lambexpand in plain documents.");
     // Cancel has the focus first: Enter must not turn it on by accident.
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -366,7 +366,7 @@ describe("Dates", () => {
     const field = screen.getByRole("textbox", { name: "Date format, custom format" });
     await user.clear(field);
     await user.type(field, "%Y %Q{Enter}");
-    expect(screen.getByRole("alert").textContent).toBe("Iamb does not know “%Q”. See the list of date codes.");
+    expect(screen.getByRole("alert").textContent).toBe("lambexpand does not know “%Q”. See the list of date codes.");
     expect(stored(r, "date_format")).toBeUndefined();
     expect(screen.getByText("Date codes")).toBeTruthy();
   });
@@ -383,7 +383,7 @@ describe("Dates", () => {
     await user.clear(field);
     await user.type(field, "%H h{Enter}");
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Iamb could not accept that value. invalid time_format setting",
+      "lambexpand could not accept that value. invalid time_format setting",
     );
   });
 
@@ -493,7 +493,7 @@ describe("Shortcuts", () => {
     };
     await user.click(screen.getByRole("button", { name: /^Search snippets/ }));
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "F9", code: "F9" });
-    expect((await screen.findByRole("alert")).textContent).toBe("Iamb cannot use that shortcut. Try another one.");
+    expect((await screen.findByRole("alert")).textContent).toBe("lambexpand cannot use that shortcut. Try another one.");
   });
 
   it("names Control, Option and Command on macOS", async () => {
@@ -516,7 +516,7 @@ describe("Apps", () => {
     expect(within(list).getByText("mybank.exe")).toBeTruthy();
     expect(
       screen.getByText(
-        "Iamb does not store keys typed in these apps. Add password managers, remote desktops and terminals where you type passwords.",
+        "lambexpand does not store keys typed in these apps. Add password managers, remote desktops and terminals where you type passwords.",
       ),
     ).toBeTruthy();
   });
@@ -555,7 +555,7 @@ describe("Apps", () => {
     );
     await user.type(within(group).getByLabelText("Bundle identifier"), "/Applications/Bank.app");
     await user.click(within(group).getByRole("button", { name: "Add app" }));
-    expect((await within(group).findByRole("alert")).textContent).toContain("Iamb could not accept that value.");
+    expect((await within(group).findByRole("alert")).textContent).toContain("lambexpand could not accept that value.");
     expect(r.settings.exclusions).toEqual([]);
   });
 
@@ -580,7 +580,7 @@ describe("Apps", () => {
         apps: { "chat.exe": { method: "paste", paste_keys: "ctrl+v", line_break: "enter" } },
       }),
     );
-    // "Let Iamb decide" removes the field.
+    // "Let lambexpand decide" removes the field.
     await user.selectOptions(within(list).getByLabelText("Send the text"), "decide");
     await waitFor(() => expect(stored(r, "injection_overrides")).not.toContain('"method"'));
     // Removing the app leaves the rest of the document.
@@ -618,24 +618,24 @@ describe("Apps", () => {
   it("does not edit a document someone wrote by hand and broke", async () => {
     const r = rig({ injection_overrides: "{oops" });
     await open(r, "Apps");
-    expect(screen.getByText("These settings were written by hand and Iamb cannot edit them here.")).toBeTruthy();
+    expect(screen.getByText("These settings were written by hand and lambexpand cannot edit them here.")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Apps with their own settings" })).toBeNull();
     expect(stored(r, "injection_overrides")).toBe("{oops");
   });
 });
 
 describe("Privacy and About", () => {
-  it("states what Iamb keeps, word for word", async () => {
+  it("states what lambexpand keeps, word for word", async () => {
     await open(rig(), "Privacy");
     for (const s of PRIVACY_STATEMENTS) expect(screen.getByText(s)).toBeTruthy();
     expect(PRIVACY_STATEMENTS).toEqual([
       "Keys you type are held in memory for a moment and never saved or sent.",
       "How often you use a snippet is counted on this computer only.",
-      "The log of why something did not expand lives in memory and is gone when Iamb restarts.",
-      "If you sign in to sync (Settings → Account), your snippets are stored on Iamb’s sync server, where the server and the people who run it can read them. Nothing else you do is sent.",
+      "The log of why something did not expand lives in memory and is gone when lambexpand restarts.",
+      "If you sign in to sync (Settings → Account), your snippets are stored on lambexpand’s sync server, where the server and the people who run it can read them. Nothing else you do is sent.",
     ]);
     expect(
-      screen.getByText("A report says where Iamb failed. It never contains what you typed, your snippets or your clipboard."),
+      screen.getByText("A report says where lambexpand failed. It never contains what you typed, your snippets or your clipboard."),
     ).toBeTruthy();
   });
 
@@ -679,7 +679,7 @@ describe("the usage reset", () => {
     r.library.setDown("disconnected");
     await user.click(screen.getByRole("button", { name: "Reset usage counts…" }));
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Reset counts" }));
-    expect(await screen.findByText(/Iamb is not running/)).toBeTruthy();
+    expect(await screen.findByText(/lambexpand is not running/)).toBeTruthy();
     expect(screen.queryByText("Usage counts were reset.")).toBeNull();
   });
 });

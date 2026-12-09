@@ -150,31 +150,31 @@ describe("the sentences follow the specification's table (§6.2)", () => {
       const r = render(code, c);
       return [r.title, r.detail].filter(Boolean).join(" · ");
     };
-    expect(say("suspended_secure_field")).toBe("Not expanding in a password field · Iamb stores no keys there.");
+    expect(say("suspended_secure_field")).toBe("Not expanding in a password field · lambexpand stores no keys there.");
     expect(say("suspended_excluded_app")).toBe("Not expanding in Notes · You excluded this app.");
-    expect(say("suspended_unknown_focus")).toBe("Not expanding in Notes · Iamb cannot see into this window, so it stays out.");
-    expect(say("suspended_unknown_focus", win)).toBe("Not expanding in Notes · Iamb cannot see into this window, so it stays out.");
+    expect(say("suspended_unknown_focus")).toBe("Not expanding in Notes · lambexpand cannot see into this window, so it stays out.");
+    expect(say("suspended_unknown_focus", win)).toBe("Not expanding in Notes · lambexpand cannot see into this window, so it stays out.");
     expect(say("suspended_unknown_focus", { ...win, detail: "elevated" })).toBe(
-      "Not expanding in Notes · Iamb cannot see into this window, so it stays out. It may be running as administrator.",
+      "Not expanding in Notes · lambexpand cannot see into this window, so it stays out. It may be running as administrator.",
     );
     expect(say("suspended_unknown_focus", { ...ctx, detail: "elevated" })).toBe(
-      "Not expanding in Notes · Iamb cannot see into this window, so it stays out.",
+      "Not expanding in Notes · lambexpand cannot see into this window, so it stays out.",
     );
     expect(say("suspended_composing")).toBe("Not expanding while your keyboard composes text · An input method is on.");
     expect(say("refused_secure_field")).toBe("“Late delivery” was not inserted: the cursor was in a password field");
     expect(say("refused_excluded_app")).toBe("“Late delivery” was not inserted: you excluded Notes");
-    expect(say("refused_unknown_focus")).toBe("“Late delivery” was not inserted: Iamb cannot see into this window");
-    expect(say("refused_own_window")).toBe("“Late delivery” was not inserted into Iamb's own window");
+    expect(say("refused_unknown_focus")).toBe("“Late delivery” was not inserted: lambexpand cannot see into this window");
+    expect(say("refused_own_window")).toBe("“Late delivery” was not inserted into lambexpand's own window");
     expect(say("refused_composing")).toBe("“Late delivery” was not inserted: your keyboard was composing text");
     expect(say("request_cancelled")).toBe("“Late delivery” was not inserted: you moved to another app first");
-    expect(say("injection_busy")).toBe("“Late delivery” was not inserted: Iamb was still typing the previous snippet");
+    expect(say("injection_busy")).toBe("“Late delivery” was not inserted: lambexpand was still typing the previous snippet");
     expect(say("injection_cancelled")).toBe(
-      "“Late delivery” was stopped halfway · You switched windows or pressed a key that moves the cursor while Iamb was typing. What was already typed stayed where it was.",
+      "“Late delivery” was stopped halfway · You switched windows or pressed a key that moves the cursor while lambexpand was typing. What was already typed stayed where it was.",
     );
     expect(say("typed_during_injection")).toBe("Keys you typed while “Late delivery” was being typed may be out of order");
     expect(say("form_open")).toBe("“Late delivery” was not started: another fill-in form was still open");
     expect(say("form_no_ui_host")).toBe(
-      "“Late delivery” could not show its form · Iamb's window process was restarting. Type the abbreviation again.",
+      "“Late delivery” could not show its form · lambexpand's window process was restarting. Type the abbreviation again.",
     );
     expect(say("form_not_acknowledged")).toBe(say("form_no_ui_host"));
     expect(say("no_last_form")).toBe("There is no earlier form to fill in again · Answers are kept for 30 minutes.");
@@ -232,7 +232,7 @@ describe("the sentences follow the specification's table (§6.2)", () => {
       expect(r.title).toBe(`Technical: ${code}`);
     }
     expect(render("a_code_of_a_newer_iamb", { label: null, app: null, mac: false }).detail).toBe(
-      "This code is not known to this version of Iamb.",
+      "This code is not known to this version of lambexpand.",
     );
   });
 

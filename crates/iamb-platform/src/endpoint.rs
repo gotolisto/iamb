@@ -98,7 +98,7 @@ pub struct PeerIdentity {
     pub user: String,
     /// The path of its executable, when the OS reveals it.
     pub executable: Option<PathBuf>,
-    /// True when the executable is the installed Iamb binary with a valid signature. The OS
+    /// True when the executable is the installed lambexpand binary with a valid signature. The OS
     /// crate checks this only under [`PeerPolicy::InstalledBinary`]; otherwise it is false.
     pub trusted_binary: bool,
 }
@@ -120,7 +120,7 @@ impl fmt::Display for PeerRejection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::OtherUser => "the peer runs as another user",
-            Self::UntrustedBinary => "the peer is not the installed Iamb binary",
+            Self::UntrustedBinary => "the peer is not the installed lambexpand binary",
             Self::Remote => "the peer is on another machine",
             Self::Unidentified => "the peer could not be identified",
         })
@@ -132,7 +132,7 @@ impl fmt::Display for PeerRejection {
 pub enum PeerPolicy {
     /// The same user. Development and test builds.
     SameUser,
-    /// The same user, and the installed Iamb binary with a valid signature. Release builds.
+    /// The same user, and the installed lambexpand binary with a valid signature. Release builds.
     InstalledBinary,
 }
 
@@ -261,7 +261,7 @@ mod tests {
         PeerIdentity {
             pid: 10,
             user: user.to_owned(),
-            executable: Some(PathBuf::from("/Applications/Iamb.app/iamb-service")),
+            executable: Some(PathBuf::from("/Applications/lambexpand.app/iamb-service")),
             trusted_binary: trusted,
         }
     }

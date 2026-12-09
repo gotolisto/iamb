@@ -1,7 +1,7 @@
 //! The files of `iamb-service --diagnose-focus` (`main.rs`): where they go, how many are kept,
 //! how large one may grow, and what the first line says.
 //!
-//! A run writes `logs/focus-diagnosis-<unix ms>.txt` in the data root (`%APPDATA%\Iamb\logs` on
+//! A run writes `logs/focus-diagnosis-<unix ms>.txt` in the data root (`%APPDATA%\lambexpand\logs` on
 //! Windows), the user-only folder of the logs. Such a file names the applications that were in
 //! front and when, which the service's own log never writes (the late-answer review's L5); so
 //! (the cached-probe review's L5):

@@ -65,7 +65,7 @@ pub(crate) fn identify(image: Option<&str>, pid: u32, own_image: Option<&str>) -
 mod tests {
     use super::*;
 
-    const SERVICE: &str = r"C:\Users\Ada\AppData\Local\Programs\Iamb\iamb-service.exe";
+    const SERVICE: &str = r"C:\Users\Ada\AppData\Local\Programs\lambexpand\iamb-service.exe";
 
     #[test]
     fn the_name_is_the_file_name_in_lower_case() {
@@ -94,10 +94,10 @@ mod tests {
     #[test]
     fn own_means_the_same_directory_whatever_the_spelling() {
         for image in [
-            r"C:\Users\Ada\AppData\Local\Programs\Iamb\iamb-desktop.exe",
-            r"c:\users\ada\appdata\local\programs\iamb\IAMB-DESKTOP.EXE",
-            r"\\?\C:\Users\Ada\AppData\Local\Programs\Iamb\iamb-desktop.exe",
-            "C:/Users/Ada/AppData/Local/Programs/Iamb/iamb-desktop.exe",
+            r"C:\Users\Ada\AppData\Local\Programs\lambexpand\iamb-desktop.exe",
+            r"c:\users\ada\appdata\local\programs\lambexpand\IAMB-DESKTOP.EXE",
+            r"\\?\C:\Users\Ada\AppData\Local\Programs\lambexpand\iamb-desktop.exe",
+            "C:/Users/Ada/AppData/Local/Programs/lambexpand/iamb-desktop.exe",
             SERVICE,
         ] {
             let identity = identify(Some(image), 3, Some(SERVICE));
@@ -111,9 +111,9 @@ mod tests {
         for image in [
             r"C:\Windows\System32\notepad.exe",
             // A directory below, a directory above and a name that only starts alike.
-            r"C:\Users\Ada\AppData\Local\Programs\Iamb\plugins\iamb-desktop.exe",
+            r"C:\Users\Ada\AppData\Local\Programs\lambexpand\plugins\iamb-desktop.exe",
             r"C:\Users\Ada\AppData\Local\Programs\iamb-desktop.exe",
-            r"C:\Users\Ada\AppData\Local\Programs\Iamb2\iamb-desktop.exe",
+            r"C:\Users\Ada\AppData\Local\Programs\lambexpand2\iamb-desktop.exe",
             // No directory at all.
             "iamb-desktop.exe",
         ] {

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Info.plist of the helper app Iamb.app/Contents/Library/LoginItems/Iamb Service.app
+  Info.plist of the helper app lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app
   (ADR-0021). build-helper.sh replaces @VERSION@ (the release version) and @BUILD@
   (its MAJOR.MINOR.PATCH, the only form CFBundleVersion accepts). The bundle identifier must stay equal to
   HELPER_BUNDLE_ID in crates/iamb-platform-macos/src/login_item.rs: the main app registers the
@@ -14,7 +14,7 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>Iamb Service</string>
+  <string>lambexpand Service</string>
   <key>CFBundleExecutable</key>
   <string>iamb-service</string>
   <key>CFBundleIconFile</key>
@@ -24,7 +24,7 @@
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>Iamb Service</string>
+  <string>lambexpand Service</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

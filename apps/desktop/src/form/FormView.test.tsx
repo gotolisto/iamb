@@ -282,7 +282,7 @@ describe("the fill-in form panel", () => {
     await user.keyboard("Jun{Enter}");
     const banner = await screen.findByRole("alert");
     expect(banner.textContent).toBe(
-      "Iamb could not get back to Mail. Nothing was typed. Press Insert to try again, or cancel.",
+      "lambexpand could not get back to Mail. Nothing was typed. Press Insert to try again, or cancel.",
     );
     expect(screen.getByText("Your answers are still here.")).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Customer" })).toHaveProperty("value", "Jun");
@@ -299,7 +299,7 @@ describe("the fill-in form panel", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /Insert/ }));
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "Iamb could not get back to the app.",
+      "lambexpand could not get back to the app.",
     );
   });
 

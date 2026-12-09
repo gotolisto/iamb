@@ -27,8 +27,8 @@ password.
 
 | What | Where (macOS) | Where (Windows) |
 | --- | --- | --- |
-| Your library: snippets (with their text), folders, tags, settings, excluded apps, usage counts | `~/Library/Application Support/Iamb/library.db` | `%APPDATA%\Iamb\library.db` |
-| Images used in formatted snippets | An `attachments` folder beside the library | The same, under `%APPDATA%\Iamb\` |
+| Your library: snippets (with their text), folders, tags, settings, excluded apps, usage counts | `~/Library/Application Support/lambexpand/library.db` | `%APPDATA%\lambexpand\library.db` |
+| Images used in formatted snippets | An `attachments` folder beside the library | The same, under `%APPDATA%\lambexpand\` |
 | Logs and local crash reports | A `logs` folder beside the library | The same |
 
 Because the library holds your snippet text, do not put secrets in a snippet that you would not want

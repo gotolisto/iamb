@@ -51,9 +51,9 @@ type State =
   | { kind: "failed"; code: string };
 
 function unavailableReason(code: string): string {
-  if (code === "disconnected" || code === "timeout") return "Iamb is not running.";
-  if (code === "unavailable") return "Iamb is busy. Try again in a moment.";
-  return "Something went wrong inside Iamb. Restarting it usually helps.";
+  if (code === "disconnected" || code === "timeout") return "lambexpand is not running.";
+  if (code === "unavailable") return "lambexpand is busy. Try again in a moment.";
+  return "Something went wrong inside lambexpand. Restarting it usually helps.";
 }
 
 /** The values as a stable key for the effect (never logged or stored). */

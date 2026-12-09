@@ -184,7 +184,7 @@ export function createApi(invoke: Invoke) {
     getSnippet: (id: string) => invoke<SnippetDetail>("get_snippet", { id }),
     reportFirstPaint: (marks: PaintMarks) => invoke<void>("report_first_paint", { ...marks }),
     dismiss: () => invoke<void>("dismiss"),
-    /** Ends Iamb: "Quit Iamb", once the library window asked about unsaved edits. */
+    /** Ends lambexpand: "Quit lambexpand", once the library window asked about unsaved edits. */
     quit: () => invoke<void>("app_quit"),
     /** "Start it again": asks the supervisor for the background service, started afresh. */
     restartService: () => invoke<void>("app_restart_service"),

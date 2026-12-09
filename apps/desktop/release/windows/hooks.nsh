@@ -1,7 +1,7 @@
 ; Hooks into the bundler's NSIS installer (`installerHooks` in ../tauri.windows.json).
 ;
 ; The installer is per user (`installMode: currentUser`, ADR-0021 and ADR-0030): it installs
-; into %LOCALAPPDATA%\Iamb with no administrator rights. Besides the UI host it carries the
+; into %LOCALAPPDATA%\lambexpand with no administrator rights. Besides the UI host it carries the
 ; service, iamb-service.exe, next to iamb-desktop.exe, which is where the UI host looks for it
 ; when it registers the login item (iamb-platform-windows, login_item.rs).
 ;
@@ -9,15 +9,15 @@
 ;   stopped, or its executable could not be overwritten (Windows locks a running .exe). The
 ;   bundler already handles a running iamb-desktop.exe itself.
 ; - After an install or update, if the user had turned on "start at login" (the Run value
-;   `Iamb`), the supervisor is started again, so expansion resumes without a new login.
+;   `lambexpand`), the supervisor is started again, so expansion resumes without a new login.
 ; - On uninstall the Run value is removed, so nothing points at a deleted program. Because an
 ;   upgrade from the installer's pages runs the old uninstaller first (without /UPDATE), the
-;   value is not simply deleted: it is moved to `HKCU\Software\Iamb Setup`, and the next install
+;   value is not simply deleted: it is moved to `HKCU\Software\lambexpand Setup`, and the next install
 ;   puts it back pointing at the new iamb-service.exe. After a real uninstall that one value is
 ;   all that stays behind (docs/release.md).
 
 !define IAMB_RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
-!define IAMB_SETUP_KEY "Software\Iamb Setup"
+!define IAMB_SETUP_KEY "Software\lambexpand Setup"
 
 !macro IAMB_STOP_SERVICE
   ; Without administrator rights only this user's processes can be stopped; /T takes the
@@ -41,12 +41,12 @@
   Push $0
   Push $1
   ClearErrors
-  ReadRegStr $0 HKCU "${IAMB_RUN_KEY}" "Iamb"
+  ReadRegStr $0 HKCU "${IAMB_RUN_KEY}" "lambexpand"
   ${If} $0 == ""
     ; Turned on before an upgrade that uninstalled the old version first: put it back.
     ReadRegStr $1 HKCU "${IAMB_SETUP_KEY}" "StartAtLogin"
     ${If} $1 == "1"
-      WriteRegStr HKCU "${IAMB_RUN_KEY}" "Iamb" '"$INSTDIR\iamb-service.exe" --supervise'
+      WriteRegStr HKCU "${IAMB_RUN_KEY}" "lambexpand" '"$INSTDIR\iamb-service.exe" --supervise'
       StrCpy $0 "restored"
     ${EndIf}
   ${EndIf}
@@ -68,10 +68,10 @@
   Push $0
   ${IfNot} $UpdateMode = 1
     ClearErrors
-    ReadRegStr $0 HKCU "${IAMB_RUN_KEY}" "Iamb"
+    ReadRegStr $0 HKCU "${IAMB_RUN_KEY}" "lambexpand"
     ${If} $0 != ""
       WriteRegStr HKCU "${IAMB_SETUP_KEY}" "StartAtLogin" "1"
-      DeleteRegValue HKCU "${IAMB_RUN_KEY}" "Iamb"
+      DeleteRegValue HKCU "${IAMB_RUN_KEY}" "lambexpand"
     ${EndIf}
   ${EndIf}
   Pop $0

@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Iamb",
+  "productName": "lambexpand",
   "mainBinaryName": "iamb-desktop",
   "identifier": "org.iamb.Iamb",
   "build": {

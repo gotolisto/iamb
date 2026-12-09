@@ -11,8 +11,8 @@ release notes say so.
 
 | OS | Installer | Built on | Signing when the secrets exist |
 | --- | --- | --- | --- |
-| macOS 13 or later | `Iamb_<version>_universal.dmg`: one `Iamb.app` for Apple silicon and Intel | `macos-latest`, both architectures joined with `lipo` | Developer ID, hardened runtime, notarized; tickets stapled to the app and to the disk image |
-| Windows 10/11 x64 | `Iamb_<version>_x64-setup.exe`: NSIS, per user, no administrator rights | `windows-latest` | Authenticode on the installer, `iamb-desktop.exe`, `iamb-service.exe` and the uninstaller, timestamped |
+| macOS 13 or later | `lambexpand_<version>_universal.dmg`: one `lambexpand.app` for Apple silicon and Intel | `macos-latest`, both architectures joined with `lipo` | Developer ID, hardened runtime, notarized; tickets stapled to the app and to the disk image |
+| Windows 10/11 x64 | `lambexpand_<version>_x64-setup.exe`: NSIS, per user, no administrator rights | `windows-latest` | Authenticode on the installer, `iamb-desktop.exe`, `iamb-service.exe` and the uninstaller, timestamped |
 
 ## Cutting a release
 
@@ -78,11 +78,11 @@ Settings, Rules, Rulesets, a tag ruleset for `v*` that only the owner can bypass
 
 | Build | First open of the downloaded disk image and app |
 | --- | --- |
-| Unsigned (ad-hoc signature, not notarized) | "Apple could not verify 'Iamb' is free of malware…" with only *Done* and *Move to Bin*. The user has to open System Settings, Privacy & Security, click *Open Anyway* and confirm with their password; Control-click *Open* no longer gets around this on macOS 15. Accessibility and Input Monitoring grants belong to an ad-hoc identity that changes with every build, so they have to be given again after each update |
-| Signed and notarized | The usual first-launch question for any app downloaded from the internet ("'Iamb' is an app downloaded from the Internet. Are you sure you want to open it?"), naming the developer. There is no malware warning. Then onboarding asks for Accessibility and Input Monitoring for "Iamb Service". These grants survive updates because the signing identity stays the same (ADR-0021) |
+| Unsigned (ad-hoc signature, not notarized) | "Apple could not verify 'lambexpand' is free of malware…" with only *Done* and *Move to Bin*. The user has to open System Settings, Privacy & Security, click *Open Anyway* and confirm with their password; Control-click *Open* no longer gets around this on macOS 15. Accessibility and Input Monitoring grants belong to an ad-hoc identity that changes with every build, so they have to be given again after each update |
+| Signed and notarized | The usual first-launch question for any app downloaded from the internet ("'lambexpand' is an app downloaded from the Internet. Are you sure you want to open it?"), naming the developer. There is no malware warning. Then onboarding asks for Accessibility and Input Monitoring for "lambexpand Service". These grants survive updates because the signing identity stays the same (ADR-0021) |
 
-Installing means dragging `Iamb.app` to Applications. Uninstalling means moving it to the Bin.
-macOS then removes the login item. The data in `~/Library/Application Support/Iamb/` stays.
+Installing means dragging `lambexpand.app` to Applications. Uninstalling means moving it to the Bin.
+macOS then removes the login item. The data in `~/Library/Application Support/lambexpand/` stays.
 
 ### Windows
 
@@ -92,8 +92,8 @@ macOS then removes the login item. The data in `~/Library/Application Support/Ia
 | Signed | The publisher's name is shown. SmartScreen may still warn until the publisher's certificate has built up download reputation. This applies to new certificates, EV ones included. Once it has reputation, there is no warning |
 
 Neither build shows an administrator (UAC) prompt, because the installer is per user. It
-installs to `%LOCALAPPDATA%\Iamb` and adds a Start menu entry and an entry in Settings, Apps.
-Uninstalling from there removes the files and the login item. The data in `%APPDATA%\Iamb\`
+installs to `%LOCALAPPDATA%\lambexpand` and adds a Start menu entry and an entry in Settings, Apps.
+Uninstalling from there removes the files and the login item. The data in `%APPDATA%\lambexpand\`
 stays unless the user ticks "Delete the application data".
 
 The KPI of task 5.1 ("0 security warnings") can be met on macOS once the build is signed and
@@ -156,15 +156,15 @@ runs on a fresh hosted runner that did not build the installer. Only the smoke s
 
 | Step | macOS (`macos.sh`) | Windows (`windows.ps1`) | Linux (`linux.sh`, not run while the `.deb` is off) |
 | --- | --- | --- | --- |
-| Clean before | `/Applications/Iamb.app` absent | `%LOCALAPPDATA%\Iamb` absent | package `iamb` not installed |
-| Install | attach the image, copy `Iamb.app` to `/Applications`, detach | `setup.exe /S` | `apt-get install ./…deb` (dpkg, plus declared dependencies) |
+| Clean before | `/Applications/lambexpand.app` absent | `%LOCALAPPDATA%\lambexpand` absent | package `lambexpand` not installed |
+| Install | attach the image, copy `lambexpand.app` to `/Applications`, detach | `setup.exe /S` | `apt-get install ./…deb` (dpkg, plus declared dependencies) |
 | Files | UI host and helper app present; identifiers `org.iamb.Iamb` and `org.iamb.Iamb.Service`; both universal | `iamb-desktop.exe`, `iamb-service.exe`, `uninstall.exe`; uninstall entry under HKCU, none under HKLM | `/usr/bin/iamb-desktop`, `/usr/bin/iamb-service` |
 | Version = Cargo version | both `Info.plist` files, both `--version` | uninstall entry, both `--version` | package version, both `--version` |
 | Start | installed UI host, `--measure-open 1` in a scratch data root | same | same, under Xvfb |
-| UI host reaches the service | fails at the start if the default data root exists (the helper serves only that one, and the test removes only what it made); the helper's `iamb-service --supervise --no-ui-host` for it, then `iamb-desktop --check-service` must say `service ok` with no rejection in `worker.log`; a copy of `iamb-desktop` outside `Iamb.app`, run with `--skip-server-check` so that only the service can refuse it, must fail and `worker.log` must gain `rejected a client: the peer is not the installed Iamb binary`; signed runs only: an ad hoc re-signed `iamb-desktop` in place of the real one must be refused the same way | `iamb-service.exe --supervise --no-ui-host --data-dir <scratch>`, then `iamb-desktop.exe --check-service` must say `service ok` with no rejection logged; a copy outside the installation directory, with `--skip-server-check`, must fail and be logged as rejected. An unsigned UI host in place of the real one is not exercised (no unsigned build of a signed release on the runner) | `iamb-service --supervise --no-ui-host`, then `iamb-desktop --check-service` must say `service ok` (no copy: Linux has no installed-binary check) |
+| UI host reaches the service | fails at the start if the default data root exists (the helper serves only that one, and the test removes only what it made); the helper's `iamb-service --supervise --no-ui-host` for it, then `iamb-desktop --check-service` must say `service ok` with no rejection in `worker.log`; a copy of `iamb-desktop` outside `lambexpand.app`, run with `--skip-server-check` so that only the service can refuse it, must fail and `worker.log` must gain `rejected a client: the peer is not the installed lambexpand binary`; signed runs only: an ad hoc re-signed `iamb-desktop` in place of the real one must be refused the same way | `iamb-service.exe --supervise --no-ui-host --data-dir <scratch>`, then `iamb-desktop.exe --check-service` must say `service ok` with no rejection logged; a copy outside the installation directory, with `--skip-server-check`, must fail and be logged as rejected. An unsigned UI host in place of the real one is not exercised (no unsigned build of a signed release on the runner) | `iamb-service --supervise --no-ui-host`, then `iamb-desktop --check-service` must say `service ok` (no copy: Linux has no installed-binary check) |
 | Signatures, when signed | `codesign --verify --deep --strict`, `spctl -a` on app and image, `stapler validate` on both, same team, hardened runtime | `Get-AuthenticodeSignature` `Valid` and timestamped on four files | none (reported unsigned) |
 | Signatures, when unsigned | `codesign --verify --deep --strict` still runs on the ad-hoc seal; the rest is reported as skipped | states reported, not failed | none |
-| Uninstall | remove `Iamb.app` | `uninstall.exe /S`, then wait until files, uninstall entry, Start menu entry and Run value are gone | `apt-get purge`, binaries gone |
+| Uninstall | remove `lambexpand.app` | `uninstall.exe /S`, then wait until files, uninstall entry, Start menu entry and Run value are gone | `apt-get purge`, binaries gone |
 
 Limits:
 
@@ -182,12 +182,12 @@ Limits:
 
 | OS | UI host | Service | How the UI host finds the service |
 | --- | --- | --- | --- |
-| macOS | `/Applications/Iamb.app/Contents/MacOS/iamb-desktop` | `…/Iamb.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service` | Registers the login item by bundle identifier `org.iamb.Iamb.Service` (`SMAppService`). The system starts the helper without arguments, and `iamb-service` from this layout then defaults to `--supervise` (`iamb_service::paths::is_login_item_helper`) |
-| Windows | `%LOCALAPPDATA%\Iamb\iamb-desktop.exe` | `%LOCALAPPDATA%\Iamb\iamb-service.exe` | Next to its own executable. The Run value `Iamb` holds `"…\iamb-service.exe" --supervise` |
+| macOS | `/Applications/lambexpand.app/Contents/MacOS/iamb-desktop` | `…/lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service` | Registers the login item by bundle identifier `org.iamb.Iamb.Service` (`SMAppService`). The system starts the helper without arguments, and `iamb-service` from this layout then defaults to `--supervise` (`iamb_service::paths::is_login_item_helper`) |
+| Windows | `%LOCALAPPDATA%\lambexpand\iamb-desktop.exe` | `%LOCALAPPDATA%\lambexpand\iamb-service.exe` | Next to its own executable. The Run value `lambexpand` holds `"…\iamb-service.exe" --supervise` |
 | Linux | `/usr/bin/iamb-desktop` | `/usr/bin/iamb-service` | (development only) |
 
 The sync agent `iamb-sync` ships beside the service: in the helper's `Contents/MacOS`, signed
-with its own identifier `org.iamb.Iamb.Sync`, on macOS, and as `%LOCALAPPDATA%\Iamb\iamb-sync.exe`
+with its own identifier `org.iamb.Iamb.Sync`, on macOS, and as `%LOCALAPPDATA%\lambexpand\iamb-sync.exe`
 on Windows. The supervisor starts it (architecture §3.2) and holds its standard input open; the
 agent exits when that pipe closes, so it never outlives the service.
 
@@ -197,7 +197,7 @@ own, as ADR-0008 requires; the sync agent with `cargo build -p iamb-sync --relea
 
 The Windows installer hooks (`apps/desktop/release/windows/hooks.nsh`) stop this user's running
 `iamb-service.exe` before replacing or removing files, and start it again after an install if
-"start at login" is on. On uninstall they move the Run value to `HKCU\Software\Iamb Setup`, so
+"start at login" is on. On uninstall they move the Run value to `HKCU\Software\lambexpand Setup`, so
 that an upgrade which uninstalls first can put it back. After a real uninstall, that one
 registry value is all that stays behind.
 

@@ -164,7 +164,7 @@ export interface PasswordEntry {
   label: string;
   /** Typed in a password field, followed by a space, it types the password there; "" for none. */
   abbreviation: string;
-  /** It may also be typed into a field Iamb sees as ordinary. */
+  /** It may also be typed into a field lambexpand sees as ordinary. */
   anyField: boolean;
   updatedAt: number;
 }

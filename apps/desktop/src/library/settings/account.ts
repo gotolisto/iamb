@@ -96,9 +96,9 @@ export const accountApi: AccountApi = createAccountApi(invoke, tauriListen);
 export const ACCOUNT_COPY = {
   intro: "Sign in to have the same snippets on your other computers and on your phone.",
   privacy:
-    "Signing in stores all the snippets on this computer on Iamb’s sync server. They are encrypted on the way and on disk, but the server and the people who run it can read them. What you type, fill-in values and your clipboard are never sent.",
+    "Signing in stores all the snippets on this computer on lambexpand’s sync server. They are encrypted on the way and on disk, but the server and the people who run it can read them. What you type, fill-in values and your clipboard are never sent.",
   email: "Email address",
-  emailHelp: "Iamb emails you a link. Open it on this computer to finish signing in. No password is needed.",
+  emailHelp: "lambexpand emails you a link. Open it on this computer to finish signing in. No password is needed.",
   signIn: "Email me a sign-in link",
   sending: "Sending…",
   waitingTitle: "Check your email",
@@ -121,8 +121,8 @@ export const ACCOUNT_COPY = {
 
 /** What an error code means, in a sentence. `syncing`: the code is of a sync round (signed in). */
 export function accountProblem(code: string | null | undefined, syncing = false): string | null {
-  if (syncing && code === "rate_limited") return "The sync server asked Iamb to wait. It will try again shortly.";
-  if (syncing && code === "network") return "Iamb could not reach the sync server. It will try again.";
+  if (syncing && code === "rate_limited") return "The sync server asked lambexpand to wait. It will try again shortly.";
+  if (syncing && code === "network") return "lambexpand could not reach the sync server. It will try again.";
   switch (code) {
     case null:
     case undefined:
@@ -135,7 +135,7 @@ export function accountProblem(code: string | null | undefined, syncing = false)
     case "refused":
       return "The sync server refused this address.";
     case "network":
-      return "Iamb could not reach the sync server. Check your connection and try again.";
+      return "lambexpand could not reach the sync server. Check your connection and try again.";
     case "link_refused":
       return "That link didn’t sign you in. It may have expired or been used already. Ask for a new one.";
     case "code_refused":
@@ -145,11 +145,11 @@ export function accountProblem(code: string | null | undefined, syncing = false)
     case "session_ended":
       return "You were signed out by the sync server. Sign in again to keep syncing.";
     case "failed":
-      return "The last sync failed. Iamb will try again.";
+      return "The last sync failed. lambexpand will try again.";
     case "stopped":
-      return "Syncing stopped because of a problem with the server’s data. Iamb will try again later.";
+      return "Syncing stopped because of a problem with the server’s data. lambexpand will try again later.";
     case "token_store":
-      return "Iamb could not save the sign-in in the system’s keychain.";
+      return "lambexpand could not save the sign-in in the system’s keychain.";
     case "sync_unavailable":
       return ACCOUNT_COPY.unavailable;
     case "signed_in":

@@ -278,7 +278,7 @@ function Log({
     <div className="dx">
       <Tester env={env} api={api} enterOrTab={enterOrTab} onOpenSnippet={onOpenSnippet} />
       <div className="dx-head">
-        <p className="help">Kept in memory only. Iamb never records what you typed.</p>
+        <p className="help">Kept in memory only. lambexpand never records what you typed.</p>
         <label className="check">
           <input type="checkbox" checked={technical} onChange={(e) => setTechnical(e.target.checked)} />
           <span>Show technical entries</span>
@@ -288,8 +288,8 @@ function Log({
         <div className="banner warning" role="status">
           <p>
             {env.pausedKept
-              ? "Iamb is still paused: it has been since before it last started. Typed abbreviations do not expand, and nothing is listed here for them."
-              : "Iamb is paused. Typed abbreviations do not expand, and nothing is listed here for them."}
+              ? "lambexpand is still paused: it has been since before it last started. Typed abbreviations do not expand, and nothing is listed here for them."
+              : "lambexpand is paused. Typed abbreviations do not expand, and nothing is listed here for them."}
           </p>
         </div>
       )}
@@ -302,7 +302,7 @@ function Log({
         </div>
       )}
       {rows.length === 0 ? (
-        !error && <p className="dx-empty">Nothing has been held back since Iamb started.</p>
+        !error && <p className="dx-empty">Nothing has been held back since lambexpand started.</p>
       ) : (
         <ol className="dx-log" aria-label="Entries, newest first">
           {rows.map(({ d, r }) => {

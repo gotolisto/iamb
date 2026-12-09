@@ -76,7 +76,7 @@ export function verbOf(item: Item, ownWindow: boolean): Verb {
       return "create";
     case "hit": {
       const row = item.hit.row;
-      // A password is only ever typed; in Iamb's own window the service refuses it.
+      // A password is only ever typed; in lambexpand's own window the service refuses it.
       if (isPassword(row)) return "password";
       if (ownWindow) return "select";
       if (isTemplateError(row.broken)) return "open";
@@ -250,12 +250,12 @@ export const copy = {
   edit: "edit",
   close: "close",
   couldNotGetBack: (app: string | null) =>
-    `Iamb could not get back to ${app ?? "the app"}. Click where the text should go and press Enter again.`,
-  notRunning: "Iamb is not running.",
+    `lambexpand could not get back to ${app ?? "the app"}. Click where the text should go and press Enter again.`,
+  notRunning: "lambexpand is not running.",
   startAgain: "Start it again",
   starting: "Starting…",
-  couldNotStart: "Iamb could not start it from here. Quit Iamb from its menu and open it again.",
-  pickFailed: "Iamb could not do that. Try again.",
+  couldNotStart: "lambexpand could not start it from here. Quit lambexpand from its menu and open it again.",
+  pickFailed: "lambexpand could not do that. Try again.",
   preview: "Preview",
   password: "Password",
   passwordLine: "Password · typed as keys into a password field",

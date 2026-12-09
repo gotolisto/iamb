@@ -10,7 +10,7 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use iamb_platform::{EndpointKind, EndpointName};
+use iamb_platform::{EndpointKind, EndpointName, data_root};
 
 /// The data root and the parts of it the UI host uses.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +26,9 @@ impl DataDirs {
     }
 
     /// `flag`, else `IAMB_DATA_DIR`, else the per-OS default (`~/Library/Application
-    /// Support/Iamb`, `%APPDATA%\Iamb`, `$XDG_DATA_HOME/iamb`).
+    /// Support/lambexpand`, `%APPDATA%\lambexpand`, `$XDG_DATA_HOME/lambexpand`), moved there
+    /// first from its name before the rename, as the service does
+    /// ([`iamb_platform::data_root`]).
     ///
     /// # Errors
     ///
@@ -159,20 +161,32 @@ fn nonempty(v: Option<OsString>) -> Option<PathBuf> {
     v.filter(|s| !s.is_empty()).map(PathBuf::from)
 }
 
-/// The default data root, reading the environment through `get`.
+/// The default data root, reading the environment through `get`: `IAMB_DATA_DIR`, used as
+/// given, else the system's default, moved there first from its name before the rename
+/// ([`data_root::adopt_legacy_root`]).
 fn default_root(get: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     if let Some(p) = nonempty(get("IAMB_DATA_DIR")) {
         return Some(p);
     }
+    let root = system_root(&get, false)?;
+    let legacy = system_root(&get, true)?;
+    Some(data_root::adopt_legacy_root(root, &legacy))
+}
+
+/// The per-OS data root, or with `legacy` its name before the rename.
+fn system_root(get: &impl Fn(&str) -> Option<OsString>, legacy: bool) -> Option<PathBuf> {
+    let pick = |new: &'static str, old: &'static str| if legacy { old } else { new };
     if cfg!(target_os = "macos") {
-        nonempty(get("HOME")).map(|h| h.join("Library/Application Support/Iamb"))
+        nonempty(get("HOME")).map(|h| h.join(pick(data_root::MAC_DIR, data_root::MAC_LEGACY_DIR)))
     } else if cfg!(windows) {
-        nonempty(get("APPDATA")).map(|a| a.join("Iamb"))
+        let name = pick(data_root::WINDOWS_DIR, data_root::WINDOWS_LEGACY_DIR);
+        nonempty(get("APPDATA")).map(|a| a.join(name))
     } else {
+        let name = pick(data_root::UNIX_DIR, data_root::UNIX_LEGACY_DIR);
         nonempty(get("XDG_DATA_HOME"))
             .filter(|p| p.has_root())
-            .map(|x| x.join("iamb"))
-            .or_else(|| nonempty(get("HOME")).map(|h| h.join(".local/share/iamb")))
+            .map(|x| x.join(name))
+            .or_else(|| nonempty(get("HOME")).map(|h| h.join(".local/share").join(name)))
     }
 }
 

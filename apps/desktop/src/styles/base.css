@@ -3,6 +3,22 @@
  * docs/ux/tokens.json (scripts/tokens.mjs); tokens.test.ts fails on a token that does not exist.
  * The components of the design system replace these classes in tasks 3.3 to 3.6.
  */
+
+/* The brand's fonts, bundled as on the phone (SIL Open Font License, the texts beside them). */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("../fonts/PlusJakartaSans.ttf") format("truetype");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../fonts/JetBrainsMono.ttf") format("truetype");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
 *,
 *::before,
 *::after {

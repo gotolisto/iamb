@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use iamb_platform::{EndpointKind, EndpointName};
+use iamb_platform::{EndpointKind, EndpointName, data_root};
 
 /// The data root and the directories the service uses inside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +20,9 @@ impl DataDirs {
     }
 
     /// The data root: `--data-dir`, else `IAMB_DATA_DIR`, else the per-OS default
-    /// (`~/Library/Application Support/Iamb`, `%APPDATA%\Iamb`, `$XDG_DATA_HOME/iamb`).
+    /// (`~/Library/Application Support/lambexpand`, `%APPDATA%\lambexpand`,
+    /// `$XDG_DATA_HOME/lambexpand`), moved there first from its name before the rename
+    /// ([`iamb_platform::data_root`]).
     ///
     /// # Errors
     ///
@@ -29,7 +31,7 @@ impl DataDirs {
         if let Some(p) = flag {
             return Ok(Self::new(p));
         }
-        default_root(|k| std::env::var_os(k))
+        adopted_default_root(|k| std::env::var_os(k))
             .map(Self::new)
             .ok_or_else(|| {
                 io::Error::new(
@@ -99,25 +101,36 @@ fn nonempty(v: Option<OsString>) -> Option<PathBuf> {
     v.filter(|s| !s.is_empty()).map(PathBuf::from)
 }
 
-/// The default data root, reading the environment through `get`.
-pub(crate) fn default_root(get: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+/// The default data root, reading the environment through `get`: `IAMB_DATA_DIR`, used as
+/// given, else the system's default, moved there first from its name before the rename
+/// ([`data_root::adopt_legacy_root`]).
+fn adopted_default_root(get: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     if let Some(p) = nonempty(get("IAMB_DATA_DIR")) {
         return Some(p);
     }
-    system_root(get)
+    let legacy = system_root_named(&get, true)?;
+    system_root(get).map(|root| data_root::adopt_legacy_root(root, &legacy))
 }
 
 /// The per-OS data root, without the `IAMB_DATA_DIR` override.
 fn system_root(get: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    system_root_named(&get, false)
+}
+
+/// The per-OS data root, or with `legacy` its name before the rename.
+fn system_root_named(get: &impl Fn(&str) -> Option<OsString>, legacy: bool) -> Option<PathBuf> {
+    let pick = |new: &'static str, old: &'static str| if legacy { old } else { new };
     if cfg!(target_os = "macos") {
-        nonempty(get("HOME")).map(|h| h.join(MAC_DATA_ROOT))
+        nonempty(get("HOME")).map(|h| h.join(pick(data_root::MAC_DIR, data_root::MAC_LEGACY_DIR)))
     } else if cfg!(windows) {
-        nonempty(get("APPDATA")).map(|a| a.join("Iamb"))
+        let name = pick(data_root::WINDOWS_DIR, data_root::WINDOWS_LEGACY_DIR);
+        nonempty(get("APPDATA")).map(|a| a.join(name))
     } else {
+        let name = pick(data_root::UNIX_DIR, data_root::UNIX_LEGACY_DIR);
         nonempty(get("XDG_DATA_HOME"))
             .filter(|p| p.has_root())
-            .map(|x| x.join("iamb"))
-            .or_else(|| nonempty(get("HOME")).map(|h| h.join(".local/share/iamb")))
+            .map(|x| x.join(name))
+            .or_else(|| nonempty(get("HOME")).map(|h| h.join(".local/share").join(name)))
     }
 }
 
@@ -198,13 +211,13 @@ pub const UI_HOST_EXE: &str = if cfg!(windows) {
 
 /// The UI host installed with the supervisor whose executable is `exe` (architecture §3.2): in
 /// the macOS helper layout (ADR-0021) the main app's executable,
-/// `Iamb.app/Contents/MacOS/iamb-desktop`; otherwise `iamb-desktop` next to the supervisor (the
+/// `lambexpand.app/Contents/MacOS/iamb-desktop`; otherwise `iamb-desktop` next to the supervisor (the
 /// Windows installer's layout, `/usr/bin` on Linux, `target/` while developing). Whether it exists
 /// is the caller's question.
 #[must_use]
 pub fn ui_host_beside(exe: &Path) -> Option<PathBuf> {
     if is_login_item_helper(exe) {
-        // …/Iamb.app/Contents/Library/LoginItems/<helper>.app/Contents/MacOS/<exe>
+        // …/lambexpand.app/Contents/Library/LoginItems/<helper>.app/Contents/MacOS/<exe>
         let main_contents = exe.ancestors().nth(6)?;
         return Some(main_contents.join("MacOS").join(UI_HOST_EXE));
     }
@@ -239,10 +252,10 @@ pub fn canonical_absolute(path: &Path) -> io::Result<PathBuf> {
     }
 }
 
-/// The bundle identifier of the main app, `Iamb.app` (`apps/desktop/src-tauri/tauri.conf.json`).
+/// The bundle identifier of the main app, `lambexpand.app` (`apps/desktop/src-tauri/tauri.conf.json`).
 pub const MAIN_APP_ID: &str = "org.iamb.Iamb";
 
-/// The main app (`Iamb.app`) that contains the login-item helper whose executable is `exe`
+/// The main app (`lambexpand.app`) that contains the login-item helper whose executable is `exe`
 /// (ADR-0021): `….app` in `….app/Contents/Library/LoginItems/<helper>.app/Contents/MacOS/<exe>`;
 /// `None` outside that layout. `exe` should be [`canonical_exe`], so that the bundle is the one
 /// this executable really lives in, not one a link points from.
@@ -344,7 +357,7 @@ pub fn choose_data_root(
     if !restricted {
         return flag
             .map(Path::to_path_buf)
-            .or_else(|| default_root(get))
+            .or_else(|| adopted_default_root(get))
             .map_or(
                 RootChoice::Refuse {
                     reason: "cannot find a data directory; pass --data-dir or set IAMB_DATA_DIR",
@@ -356,7 +369,9 @@ pub fn choose_data_root(
     let named = flag
         .map(Path::to_path_buf)
         .or_else(|| nonempty(get("IAMB_DATA_DIR")));
-    let account = home.filter(|h| h.has_root()).map(|h| h.join(MAC_DATA_ROOT));
+    let account = home.filter(|h| h.has_root()).map(|h| {
+        data_root::adopt_legacy_root(h.join(MAC_DATA_ROOT), &h.join(data_root::MAC_LEGACY_DIR))
+    });
     match (named, account) {
         (_, None) => RootChoice::Refuse {
             reason: "the installed helper cannot find this account's home directory in the user database",
@@ -371,7 +386,7 @@ pub fn choose_data_root(
 }
 
 /// The macOS data root under the home directory.
-const MAC_DATA_ROOT: &str = "Library/Application Support/Iamb";
+const MAC_DATA_ROOT: &str = data_root::MAC_DIR;
 
 #[cfg(test)]
 mod tests {
@@ -379,7 +394,7 @@ mod tests {
 
     #[test]
     fn the_environment_variable_wins() {
-        let root = default_root(|k| (k == "IAMB_DATA_DIR").then(|| OsString::from("/x")));
+        let root = adopted_default_root(|k| (k == "IAMB_DATA_DIR").then(|| OsString::from("/x")));
         assert_eq!(root, Some(PathBuf::from("/x")));
         let dirs = DataDirs::new("/x");
         assert_eq!(dirs.run(), Path::new("/x/run"));
@@ -393,17 +408,17 @@ mod tests {
 
     #[test]
     fn nothing_known_is_none() {
-        assert_eq!(default_root(|_| None), None);
+        assert_eq!(adopted_default_root(|_| None), None);
     }
 
     #[test]
     fn the_ui_host_is_found_where_the_installers_put_it() {
         assert_eq!(
             ui_host_beside(Path::new(
-                "/Applications/Iamb.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service"
+                "/Applications/lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service"
             )),
             Some(PathBuf::from(format!(
-                "/Applications/Iamb.app/Contents/MacOS/{UI_HOST_EXE}"
+                "/Applications/lambexpand.app/Contents/MacOS/{UI_HOST_EXE}"
             )))
         );
         assert_eq!(
@@ -416,15 +431,15 @@ mod tests {
     #[test]
     fn the_installed_helper_is_recognised() {
         assert!(is_login_item_helper(Path::new(
-            "/Applications/Iamb.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service"
+            "/Applications/lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service"
         )));
         // Not inside an outer app.
         assert!(!is_login_item_helper(Path::new(
-            "/tmp/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service"
+            "/tmp/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service"
         )));
         // The main app's own executable, a sidecar next to it, a development build.
         assert!(!is_login_item_helper(Path::new(
-            "/Applications/Iamb.app/Contents/MacOS/iamb-service"
+            "/Applications/lambexpand.app/Contents/MacOS/iamb-service"
         )));
         assert!(!is_login_item_helper(Path::new(
             "/Users/ada/iamb/target/release/iamb-service"
@@ -432,17 +447,16 @@ mod tests {
         assert!(!is_login_item_helper(Path::new("iamb-service")));
         // Windows and Linux installs.
         assert!(!is_login_item_helper(Path::new(
-            r"C:\Users\Ada\AppData\Local\Iamb\iamb-service.exe"
+            r"C:\Users\Ada\AppData\Local\lambexpand\iamb-service.exe"
         )));
         assert!(!is_login_item_helper(Path::new("/usr/bin/iamb-service")));
     }
 
-    const HELPER: &str =
-        "Iamb.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service";
+    const HELPER: &str = "lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service";
 
     /// A main app with the helper inside, as the bundler lays it out, under `dir`.
     fn fake_main_app(dir: &Path, id: &str) -> (PathBuf, PathBuf) {
-        let app = dir.join("Iamb.app");
+        let app = dir.join("lambexpand.app");
         let helper = dir.join(HELPER);
         std::fs::create_dir_all(helper.parent().expect("parent")).expect("helper dir");
         std::fs::write(&helper, b"").expect("helper");
@@ -465,11 +479,11 @@ mod tests {
         let exe = Path::new("/Applications").join(HELPER);
         assert_eq!(
             main_app_of_helper(&exe),
-            Some(PathBuf::from("/Applications/Iamb.app"))
+            Some(PathBuf::from("/Applications/lambexpand.app"))
         );
         assert_eq!(
             main_app_of_helper(Path::new(
-                "/Applications/Iamb.app/Contents/MacOS/iamb-service"
+                "/Applications/lambexpand.app/Contents/MacOS/iamb-service"
             )),
             None
         );
@@ -484,7 +498,7 @@ mod tests {
         assert_eq!(check_main_app(&app, &helper), Ok(()));
         // Not around this helper, or not absolute.
         assert!(check_main_app(&root.join("Other.app"), &helper).is_err());
-        assert!(check_main_app(Path::new("Iamb.app"), Path::new(HELPER)).is_err());
+        assert!(check_main_app(Path::new("lambexpand.app"), Path::new(HELPER)).is_err());
         // Another bundle identifier.
         let other = tempfile::TempDir::new().expect("temp dir");
         let other_root = canonical_absolute(other.path()).expect("canonical");
@@ -512,7 +526,7 @@ mod tests {
     #[test]
     fn the_released_helper_serves_the_accounts_default_data_root_only() {
         let home = Path::new("/Users/ada");
-        let account = home.join("Library/Application Support/Iamb");
+        let account = home.join("Library/Application Support/lambexpand");
         let env = |pairs: &'static [(&'static str, &'static str)]| {
             move |k: &str| {
                 pairs
@@ -542,7 +556,9 @@ mod tests {
             (Some(Path::new("/tmp/elsewhere")), env(&[])),
             (None, env(&[("IAMB_DATA_DIR", "/tmp/elsewhere")])),
             (
-                Some(Path::new("/tmp/fake/Library/Application Support/Iamb")),
+                Some(Path::new(
+                    "/tmp/fake/Library/Application Support/lambexpand",
+                )),
                 env(&[]),
             ),
         ] {

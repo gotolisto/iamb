@@ -27,22 +27,22 @@ export function describeFailure(e: unknown, request: string): Failure {
     case "invalid":
       return {
         kind: "invalid",
-        text: message ? `Iamb could not accept that value. ${message}` : "Iamb could not accept that value.",
+        text: message ? `lambexpand could not accept that value. ${message}` : "lambexpand could not accept that value.",
         detail,
       };
     case "unavailable":
     case "timeout":
-      return { kind: "busy", text: "Iamb is busy. Try again in a moment.", detail };
+      return { kind: "busy", text: "lambexpand is busy. Try again in a moment.", detail };
     case "disconnected":
       return {
         kind: "offline",
-        text: "Iamb is not running. Your changes stay here until it is back.",
+        text: "lambexpand is not running. Your changes stay here until it is back.",
         detail,
       };
     default:
       return {
         kind: "internal",
-        text: "Something went wrong inside Iamb. Restarting it usually helps.",
+        text: "Something went wrong inside lambexpand. Restarting it usually helps.",
         detail,
       };
   }

@@ -23,17 +23,17 @@ describe("a notice's words (spec §4.11, §6.2; flows 4 and 5)", () => {
   it("names the snippet and the reason of a refused pick", () => {
     expect(noticeText(notice())).toEqual({
       title: "“Late delivery” was not inserted",
-      sentence: "The cursor is in a password field. Iamb does not type there.",
+      sentence: "The cursor is in a password field. lambexpand does not type there.",
     });
     expect(noticeText(notice({ code: "injection_busy" })).sentence).toBe(
-      "Iamb was still typing the previous snippet. Try again.",
+      "lambexpand was still typing the previous snippet. Try again.",
     );
     expect(noticeText(notice({ code: "E_SNIPPET_NOT_FOUND" })).sentence).toBe("This snippet has an error.");
   });
 
   it("says where a refused form's answers went", () => {
     expect(noticeText(notice({ form: true, shortcut: "Ctrl+Shift+Space" })).sentence).toBe(
-      "The cursor is in a password field. Iamb does not type there. Your answers are kept for 30 minutes: press Ctrl+Shift+Space where the text should go.",
+      "The cursor is in a password field. lambexpand does not type there. Your answers are kept for 30 minutes: press Ctrl+Shift+Space where the text should go.",
     );
     expect(noticeText(notice({ code: "form_target_gone", form: true })).sentence).toBe(
       "Its window was closed. Your answers are kept for 30 minutes: open the search palette where the text should go.",
@@ -88,7 +88,7 @@ describe("the notice window", () => {
     );
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe(
-      "“Late delivery” was not inserted" + "The cursor is in a password field. Iamb does not type there.",
+      "“Late delivery” was not inserted" + "The cursor is in a password field. lambexpand does not type there.",
     );
     current = notice({ id: 2, code: "refused_excluded_app", label: "Opening hours" });
     await act(async () => {

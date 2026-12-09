@@ -1,8 +1,8 @@
 //! Start at login through the system's login-item service, `SMAppService` (architecture §3.2,
 //! §5; ADR-0011, ADR-0021). Used by the UI host from task 3.2.
 //!
-//! - `enable` registers the signed helper app inside `Iamb.app` (the supervisor, bundle
-//!   identifier [`HELPER_BUNDLE_ID`], at `Iamb.app/Contents/Library/LoginItems/`) as a login
+//! - `enable` registers the signed helper app inside `lambexpand.app` (the supervisor, bundle
+//!   identifier [`HELPER_BUNDLE_ID`], at `lambexpand.app/Contents/Library/LoginItems/`) as a login
 //!   item; `disable` unregisters it; `login_item_status` maps the service's status: enabled, not
 //!   registered, requires approval in System Settings, or not found.
 //! - It is the main app that registers the helper, so that the grants belong to the helper and
@@ -24,11 +24,11 @@ use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
 use crate::Platform;
 
-/// The bundle identifier of the helper app (the supervisor) inside `Iamb.app`.
+/// The bundle identifier of the helper app (the supervisor) inside `lambexpand.app`.
 pub(crate) const HELPER_BUNDLE_ID: &str = "org.iamb.Iamb.Service";
 
 const NOT_IN_BUNDLE: PlatformError = PlatformError::Invalid {
-    context: "login item: only works when run from the signed Iamb.app bundle",
+    context: "login item: only works when run from the signed lambexpand.app bundle",
 };
 
 /// The login item's state.
@@ -113,10 +113,10 @@ mod tests {
     #[test]
     fn bundles_are_recognised() {
         assert!(inside_app_bundle(Path::new(
-            "/Applications/Iamb.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service"
+            "/Applications/lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service"
         )));
         assert!(inside_app_bundle(Path::new(
-            "/Applications/Iamb.app/Contents/MacOS/Iamb"
+            "/Applications/lambexpand.app/Contents/MacOS/Iamb"
         )));
         assert!(!inside_app_bundle(Path::new("/usr/local/bin/iamb-service")));
         assert!(!inside_app_bundle(Path::new(

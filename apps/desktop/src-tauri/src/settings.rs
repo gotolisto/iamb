@@ -485,14 +485,14 @@ pub fn open_folder(folder: &std::path::Path) -> Res<()> {
     crate::paths::create_private_dir(folder)
         .map_err(|e| CommandError::new("unavailable", format!("the log folder: {e}")))?;
     let (program, args) = folder_opener(System::this(), windows_dir().as_deref(), folder)
-        .ok_or_else(|| CommandError::new("unavailable", "Iamb could not open the folder"))?;
+        .ok_or_else(|| CommandError::new("unavailable", "lambexpand could not open the folder"))?;
     let mut child = std::process::Command::new(program)
         .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .map_err(|_| CommandError::new("unavailable", "Iamb could not open the folder"))?;
+        .map_err(|_| CommandError::new("unavailable", "lambexpand could not open the folder"))?;
     // Reaped on a thread of its own: the file manager may stay open.
     std::thread::spawn(move || {
         let _ = child.wait();

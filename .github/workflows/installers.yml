@@ -3,9 +3,9 @@
 # ci.yml on demand (manual run with `installers` ticked, never signed). It never runs on a pull
 # request by itself, so it does not slow the PR checks down.
 #
-# - build: one job per OS builds the installer: a universal (Apple silicon + Intel) Iamb.app in a
+# - build: one job per OS builds the installer: a universal (Apple silicon + Intel) lambexpand.app in a
 #   .dmg on macOS, a per-user NSIS setup.exe on Windows (ADR-0030; the Linux .deb is off). The service
-#   ships inside each: as the helper app Iamb.app/Contents/Library/LoginItems/Iamb Service.app
+#   ships inside each: as the helper app lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app
 #   on macOS (ADR-0021), as iamb-service(.exe) next to iamb-desktop(.exe) elsewhere. The sync
 #   agent iamb-sync(.exe) ships beside iamb-service in each, with the project's URL and public key
 #   built in from the repository variables IAMB_PROJECT_URL and IAMB_PROJECT_KEY (without them it
@@ -160,7 +160,7 @@ jobs:
       # notarizes it and staples the ticket, and signs the disk image (it reads the APPLE_*
       # variables itself). Unsigned: an ad-hoc signature, so the bundle is sealed and the
       # structure check in the smoke test still applies.
-      - name: Build Iamb.app and the disk image (macOS)
+      - name: Build lambexpand.app and the disk image (macOS)
         if: runner.os == 'macOS'
         working-directory: apps/desktop
         env:

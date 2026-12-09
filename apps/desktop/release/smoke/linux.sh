@@ -13,13 +13,13 @@ fail() { echo "FAIL: $*" >&2; echo "- FAIL: $*" >> "$summary"; exit 1; }
 ok() { echo "ok: $*"; echo "- ok: $*" >> "$summary"; }
 
 echo "### Install smoke test: Linux" >> "$summary"
-! dpkg -s iamb > /dev/null 2>&1 || fail "the package iamb is installed already: not a clean machine"
+! dpkg -s lambexpand > /dev/null 2>&1 || fail "the package lambexpand is installed already: not a clean machine"
 
 # Install (apt installs the package's declared dependencies too; dpkg does the install).
 sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends "$(realpath "$deb")" xvfb
-[ "$(dpkg-query -W -f='${Version}' iamb)" = "$version" ] || fail "package version is not $version"
-ok "installed $(basename "$deb") (package iamb $version)"
+[ "$(dpkg-query -W -f='${Version}' lambexpand)" = "$version" ] || fail "package version is not $version"
+ok "installed $(basename "$deb") (package lambexpand $version)"
 
 for bin in /usr/bin/iamb-desktop /usr/bin/iamb-service; do
   [ -x "$bin" ] || fail "$bin is missing"
@@ -51,8 +51,8 @@ kill "$service_pid" 2> /dev/null || true
 wait "$service_pid" 2> /dev/null || true
 ok "unsigned: Linux packages are not signed by this pipeline"
 
-sudo apt-get purge -y iamb
-! dpkg -s iamb > /dev/null 2>&1 || fail "the package is still installed"
+sudo apt-get purge -y lambexpand
+! dpkg -s lambexpand > /dev/null 2>&1 || fail "the package is still installed"
 for bin in /usr/bin/iamb-desktop /usr/bin/iamb-service; do
   [ ! -e "$bin" ] || fail "$bin is still there"
 done

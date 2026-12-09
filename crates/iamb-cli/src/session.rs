@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use iamb_core::model::{Folder, FolderDefaults, Id, Profile, ProfileKind, SyncMeta, Timestamp};
+use iamb_platform::data_root;
 use iamb_store::{ListOptions, Store};
 
 use crate::error::CliError;
@@ -37,11 +38,11 @@ pub fn resolve_data_dir(flag: Option<&Path>) -> Result<PathBuf, CliError> {
 /// The operating-system families with their own default data directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Os {
-    /// `~/Library/Application Support/Iamb`.
+    /// `~/Library/Application Support/lambexpand`.
     Macos,
-    /// `%APPDATA%\Iamb`.
+    /// `%APPDATA%\lambexpand`.
     Windows,
-    /// `$XDG_DATA_HOME/iamb`, else `~/.local/share/iamb`.
+    /// `$XDG_DATA_HOME/lambexpand`, else `~/.local/share/lambexpand`.
     Unix,
 }
 
@@ -62,36 +63,39 @@ fn nonempty(v: Option<OsString>) -> Option<PathBuf> {
 }
 
 /// The data directory for `os`, reading environment variables through `get` (so tests do not
-/// touch the process environment).
+/// touch the process environment): `IAMB_DATA_DIR`, used as given, else the system's default,
+/// moved there first from its name before the rename, as the service does
+/// ([`iamb_platform::data_root`]).
 fn data_dir_from_env(os: Os, get: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf, CliError> {
     if let Some(p) = nonempty(get("IAMB_DATA_DIR")) {
         return Ok(p);
     }
+    match (system_dir(os, &get, false), system_dir(os, &get, true)) {
+        (Some(root), Some(legacy)) => Ok(data_root::adopt_legacy_root(root, &legacy)),
+        _ => Err(CliError::new(
+            "cannot find a data directory; pass --data-dir or set IAMB_DATA_DIR",
+        )),
+    }
+}
+
+/// The system's default data directory for `os`, or with `legacy` its name before the rename.
+fn system_dir(os: Os, get: &impl Fn(&str) -> Option<OsString>, legacy: bool) -> Option<PathBuf> {
+    let pick = |new: &'static str, old: &'static str| if legacy { old } else { new };
     match os {
-        Os::Macos => {
-            if let Some(home) = nonempty(get("HOME")) {
-                return Ok(home.join("Library/Application Support/Iamb"));
-            }
-        }
-        Os::Windows => {
-            if let Some(appdata) = nonempty(get("APPDATA")) {
-                return Ok(appdata.join("Iamb"));
-            }
-        }
+        Os::Macos => nonempty(get("HOME"))
+            .map(|home| home.join(pick(data_root::MAC_DIR, data_root::MAC_LEGACY_DIR))),
+        Os::Windows => nonempty(get("APPDATA"))
+            .map(|a| a.join(pick(data_root::WINDOWS_DIR, data_root::WINDOWS_LEGACY_DIR))),
         Os::Unix => {
+            let name = pick(data_root::UNIX_DIR, data_root::UNIX_LEGACY_DIR);
             // `has_root` rather than `is_absolute`: on Unix they agree, and it keeps the Unix rule
             // testable on a Windows host, where "/xdg" has a root but no drive prefix.
-            if let Some(xdg) = nonempty(get("XDG_DATA_HOME")).filter(|p| p.has_root()) {
-                return Ok(xdg.join("iamb"));
-            }
-            if let Some(home) = nonempty(get("HOME")) {
-                return Ok(home.join(".local/share/iamb"));
-            }
+            nonempty(get("XDG_DATA_HOME"))
+                .filter(|p| p.has_root())
+                .map(|xdg| xdg.join(name))
+                .or_else(|| nonempty(get("HOME")).map(|h| h.join(".local/share").join(name)))
         }
     }
-    Err(CliError::new(
-        "cannot find a data directory; pass --data-dir or set IAMB_DATA_DIR",
-    ))
 }
 
 impl Session {
@@ -188,7 +192,7 @@ mod tests {
         let vars = [("IAMB_DATA_DIR", ""), ("HOME", "/h")];
         assert_eq!(
             resolve(Os::Unix, &vars),
-            Some(PathBuf::from("/h/.local/share/iamb"))
+            Some(PathBuf::from("/h/.local/share/lambexpand"))
         );
     }
 
@@ -197,7 +201,9 @@ mod tests {
         let vars = [("HOME", "/Users/ada"), ("XDG_DATA_HOME", "/xdg")];
         assert_eq!(
             resolve(Os::Macos, &vars),
-            Some(PathBuf::from("/Users/ada/Library/Application Support/Iamb"))
+            Some(PathBuf::from(
+                "/Users/ada/Library/Application Support/lambexpand"
+            ))
         );
         assert_eq!(resolve(Os::Macos, &[("APPDATA", "/a")]), None);
     }
@@ -207,7 +213,7 @@ mod tests {
         let vars = [("APPDATA", "/roaming"), ("HOME", "/h")];
         assert_eq!(
             resolve(Os::Windows, &vars),
-            Some(PathBuf::from("/roaming").join("Iamb"))
+            Some(PathBuf::from("/roaming").join("lambexpand"))
         );
         assert_eq!(resolve(Os::Windows, &[("HOME", "/h")]), None);
     }
@@ -216,16 +222,16 @@ mod tests {
     fn unix_prefers_an_absolute_xdg_data_home_then_home() {
         assert_eq!(
             resolve(Os::Unix, &[("XDG_DATA_HOME", "/xdg"), ("HOME", "/h")]),
-            Some(PathBuf::from("/xdg/iamb"))
+            Some(PathBuf::from("/xdg/lambexpand"))
         );
         // A relative XDG_DATA_HOME is ignored, as the XDG specification says.
         assert_eq!(
             resolve(Os::Unix, &[("XDG_DATA_HOME", "rel"), ("HOME", "/h")]),
-            Some(PathBuf::from("/h/.local/share/iamb"))
+            Some(PathBuf::from("/h/.local/share/lambexpand"))
         );
         assert_eq!(
             resolve(Os::Unix, &[("HOME", "/h")]),
-            Some(PathBuf::from("/h/.local/share/iamb"))
+            Some(PathBuf::from("/h/.local/share/lambexpand"))
         );
         assert_eq!(resolve(Os::Unix, &[("APPDATA", "/a")]), None);
     }

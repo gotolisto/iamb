@@ -48,7 +48,7 @@ export function createOnboardingApi(invoke: Invoke) {
       invoke<LoginState>("onboarding_login_item", { enabled: enabled ?? null }),
     /** Opens the library window; this one closes too unless `closeThis` is false. */
     openLibrary: (closeThis = true) => invoke<void>("onboarding_open_library", { closeThis }),
-    /** Closes this window; Iamb keeps running. */
+    /** Closes this window; lambexpand keeps running. */
     close: () => invoke<void>("onboarding_close"),
   };
 }

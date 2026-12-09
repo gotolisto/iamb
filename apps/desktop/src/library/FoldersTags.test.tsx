@@ -35,7 +35,7 @@ describe("folders", () => {
     const item = await within(tree()).findByRole("treeitem", { name: /^Shop replies, 0 snippets/ });
     expect(item.getAttribute("aria-selected")).toBe("true");
     expect(await screen.findByText("This folder is empty")).toBeTruthy();
-    expect(document.title).toBe("Iamb – Shop replies");
+    expect(document.title).toBe("lambexpand – Shop replies");
   });
 
   it("nests folders four levels deep and no deeper", async () => {
@@ -95,7 +95,7 @@ describe("folders", () => {
     await user.keyboard("{Home}");
     await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Replies/));
     await user.keyboard(" ");
-    expect(document.title).toBe("Iamb – Replies");
+    expect(document.title).toBe("lambexpand – Replies");
   });
 
   it("renames a folder with F2 and changes its defaults in Folder settings", async () => {
@@ -175,7 +175,7 @@ describe("tags", () => {
     await user.click(button);
     const list = await screen.findByRole("listbox", { name: "Snippets in urgent" });
     expect(within(list).getAllByRole("option")).toHaveLength(1);
-    expect(document.title).toBe("Iamb – urgent");
+    expect(document.title).toBe("lambexpand – urgent");
   });
 
   it("creates a tag with one of the eight named colours", async () => {

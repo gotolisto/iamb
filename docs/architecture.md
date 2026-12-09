@@ -139,7 +139,7 @@ worker. It means "restart the worker" only; a stop, and what updates need, wait 
 (`iamb_service::supervisor`, "Restart requests"; §8).
 
 Packaging ([ADR-0021](decisions/0021-packaging-and-permissions.md)): on macOS the service is a
-signed helper app with a stable bundle identifier inside `Iamb.app`, registered as a login item
+signed helper app with a stable bundle identifier inside `lambexpand.app`, registered as a login item
 through the system's login-item API by the main app, so that Accessibility and Input Monitoring
 grants belong to the helper and survive updates. On Windows the supervisor is registered under the
 per-user Run key. Updates are applied by the UI host, which asks the supervisor to stop the worker,
@@ -148,7 +148,7 @@ replaces the files, and asks it to start again ([ADR-0023](decisions/0023-update
 The UI host is supervised by its end, not by a heartbeat (`iamb_service::supervisor`, "The UI
 host"). On macOS the supervisor never starts it as its own child: the system judges a program the
 helper spawns as the helper, with the helper's keyboard permissions, so the supervisor has the
-system open `Iamb.app` (`/usr/bin/open -g -W -a`), as the UI host has the system open the helper,
+system open `lambexpand.app` (`/usr/bin/open -g -W -a`), as the UI host has the system open the helper,
 after checking that the app is the bundle around the helper (resolved path, no links, Iamb's
 bundle identifier; a signature check follows with signed builds). `open` does not pass the app's
 exit status on, so the UI host leaves `run/desktop.quit` when it ends on purpose (its "Quit", and
@@ -172,7 +172,7 @@ its shortcut rather than by the supervisor at login) starts the supervisor itsel
 
 | Item | macOS | Windows |
 | --- | --- | --- |
-| Data root | `~/Library/Application Support/Iamb/` | `%APPDATA%\Iamb\` |
+| Data root | `~/Library/Application Support/lambexpand/` | `%APPDATA%\lambexpand\` |
 | Library | `library.db` (SQLite, WAL mode) | same |
 | Attachments | `attachments/<profile id>/<sha256>` | same |
 | Logs | `logs/<process>.log` (rotated, 5 × 1 MB) | same |
@@ -181,8 +181,16 @@ its shortcut rather than by the supervisor at login) starts the supervisor itsel
 | Endpoints | `run/service.sock`, `run/sync.sock` | `\\.\pipe\iamb-service-<user SID>-<secret>`, `\\.\pipe\iamb-sync-<user SID>-<secret>`; each secret (128 random bits, new for every bind) in `run/service.pipe`, `run/sync.pipe`; `run/service.pipe.lock`, `run/sync.pipe.lock` |
 | Pause | `run/paused` while Iamb is paused, so that a worker started afresh (a crash, a restart, a logout, a restart of the machine) starts paused, and says so (`ServiceStatus.paused_kept`: "Iamb is still paused"). Only a regular file counts, looked at without following a link; anything else there means not paused and is removed (a directory that is not empty is moved aside to `run/paused.aside-<n>`, so the pause can still be kept) (`iamb_service::worker::engine`, "Pause across a restart") | same |
 
-On Linux (development and the command-line tool only) the data root is `$XDG_DATA_HOME/iamb/`.
+On Linux (development and the command-line tool only) the data root is `$XDG_DATA_HOME/lambexpand/`.
 Setting `IAMB_DATA_DIR` overrides the data root on every OS; tests always set it.
+
+Before the app was called lambexpand the default root was `Iamb` (`iamb` on Linux) in the same
+place. When a process resolves the default root (not `IAMB_DATA_DIR` or `--data-dir`) and only
+the old folder exists, it renames the old folder to the new name first, in one atomic step, so
+the library, logs and settings move together with their permissions. When the rename fails (on
+Windows, a file inside still open) it uses the old folder this time and tries again at the next
+start; when both exist the new one wins and the old one is left alone
+(`iamb_platform::data_root`, used by the service, the UI host and the command-line tool).
 
 The data root is the user's alone wherever it is: the service creates it, or tightens an existing
 one, before anything else (mode `0700` on macOS and Linux; on Windows a protected DACL with one
@@ -584,7 +592,7 @@ One transport and framing for both endpoints ([ADR-0006](decisions/0006-ipc.md))
   `iamb_platform::installation`; the 2.8 review's finding 11, and its strict review,
   `docs/reviews/finding-11-security-review.md`). An installation is found from the process's own
   canonical executable: on macOS `<X>.app/Contents/MacOS/iamb-desktop` or
-  `<X>.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service`, on Windows
+  `<X>.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service`, on Windows
   an Iamb executable whose canonical directory is the canonical per-user installation directory
   (the `LocalAppData` known folder from `SHGetKnownFolderPath`, not `%LOCALAPPDATA%`, and `Iamb`
   under it, with junctions, 8.3 names and redirection resolved). Its members are what the

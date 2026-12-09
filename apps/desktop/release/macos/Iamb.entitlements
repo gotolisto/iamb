@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Entitlements of Iamb.app (the UI host, iamb-desktop), signed with the hardened runtime.
+  Entitlements of lambexpand.app (the UI host, iamb-desktop), signed with the hardened runtime.
 
   Deliberately empty: the UI host is not sandboxed, so it needs no entitlement for its network
   use (update checks, opt-in crash reports); the system web view runs its scripts in the

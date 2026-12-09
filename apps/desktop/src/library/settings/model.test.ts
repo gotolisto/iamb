@@ -48,7 +48,7 @@ describe("delimiters", () => {
 });
 
 describe("date and time formats", () => {
-  it("find the first code Iamb does not know", () => {
+  it("find the first code lambexpand does not know", () => {
     expect(unknownFormatCode("%Y-%m-%d")).toBeNull();
     expect(unknownFormatCode("%-d %B %Y, %-I:%M %p %j %%")).toBeNull();
     expect(unknownFormatCode("%Y %Q")).toBe("%Q");

@@ -1,7 +1,7 @@
 //! Start at login through the per-user Run key (architecture §3.2, §5; ADR-0011, ADR-0021).
 //! Used by the UI host from task 3.2.
 //!
-//! - `enable` writes the value `Iamb` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`:
+//! - `enable` writes the value `lambexpand` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`:
 //!   the full, quoted path of `iamb-service.exe` next to the running executable, then
 //!   `--supervise`. `disable` removes the value; `login_item_status` reads it and reports
 //!   `NotFound` when the executable it names is missing.
@@ -22,7 +22,7 @@ use crate::Platform;
 pub(crate) const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
 /// The value's name under it.
-pub(crate) const VALUE_NAME: &str = "Iamb";
+pub(crate) const VALUE_NAME: &str = "lambexpand";
 
 /// The supervisor's file name.
 const SERVICE_EXE: &str = "iamb-service.exe";
@@ -241,11 +241,11 @@ mod tests {
 
     #[test]
     fn command_lines_round_trip() {
-        let exe = Path::new(r"C:\Users\Ada\AppData\Local\Programs\Iamb\iamb-service.exe");
+        let exe = Path::new(r"C:\Users\Ada\AppData\Local\Programs\lambexpand\iamb-service.exe");
         let line = command_line(exe);
         assert_eq!(
             line,
-            r#""C:\Users\Ada\AppData\Local\Programs\Iamb\iamb-service.exe" --supervise"#
+            r#""C:\Users\Ada\AppData\Local\Programs\lambexpand\iamb-service.exe" --supervise"#
         );
         assert_eq!(executable_of(&line).as_deref(), Some(exe));
         assert_eq!(

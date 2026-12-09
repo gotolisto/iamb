@@ -13,13 +13,13 @@ describe("Settings and “Why didn’t it expand?” in the library window", () 
     await user.click(screen.getByRole("button", { name: /Why didn’t it expand\?/ }));
     expect(screen.getByRole("heading", { level: 1, name: "Why didn’t it expand?" })).toBeTruthy();
     expect(await screen.findByRole("textbox", { name: "Test an abbreviation" })).toBeTruthy();
-    expect(document.title).toBe("Iamb – Why didn’t it expand?");
+    expect(document.title).toBe("lambexpand – Why didn’t it expand?");
     expect(screen.queryByText("This view is not available yet.")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: /^Settings/ }));
     expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
     expect(await screen.findByRole("heading", { level: 2, name: "General" })).toBeTruthy();
-    expect(document.title).toBe("Iamb – Settings");
+    expect(document.title).toBe("lambexpand – Settings");
     expect(screen.queryByText("This view is not available yet.")).toBeNull();
   });
 

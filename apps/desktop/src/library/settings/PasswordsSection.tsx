@@ -9,18 +9,18 @@ import type { SectionProps } from "./section";
 /** The words of the Passwords section (ADR-0032). */
 export const PASSWORD_COPY = {
   intro:
-    "Give a password an abbreviation, such as ;bank. Click into a password field, type the abbreviation and a space: Iamb removes it and types the password, key by key, never through the clipboard. You can also find a password by its name in search.",
+    "Give a password an abbreviation, such as ;bank. Click into a password field, type the abbreviation and a space: lambexpand removes it and types the password, key by key, never through the clipboard. You can also find a password by its name in search.",
   why: "Snippets never expand in password fields; passwords saved here do. Only their abbreviations are recognised there.",
   where:
-    "Each password is kept in your system’s password store (Credential Manager on Windows, the Keychain on macOS), not in your library. It is never synced, exported or shown, and Iamb cannot show it to you again.",
-  web: "Iamb cannot tell which website a browser shows, so it cannot warn you about a fake sign-in page. For websites, a password manager is safer.",
+    "Each password is kept in your system’s password store (Credential Manager on Windows, the Keychain on macOS), not in your library. It is never synced, exported or shown, and lambexpand cannot show it to you again.",
+  web: "lambexpand cannot tell which website a browser shows, so it cannot warn you about a fake sign-in page. For websites, a password manager is safer.",
   empty: "No passwords yet.",
   add: "Add password…",
   change: "Change…",
   remove: "Remove…",
   anyField: "Any field",
   anyFieldHelp:
-    "Also type it into fields Iamb does not recognise as password fields, such as a password prompt in a terminal. Off: password fields only.",
+    "Also type it into fields lambexpand does not recognise as password fields, such as a password prompt in a terminal. Off: password fields only.",
   passwordsOnly: "Password fields only",
   anywhere: "Any field",
   newTitle: "Add a password",
@@ -40,9 +40,9 @@ export const PASSWORD_COPY = {
   save: "Save",
   cancel: "Cancel",
   removeTitle: (label: string) => `Remove “${label}”?`,
-  removeBody: "Iamb removes the password from your system’s password store. This cannot be undone.",
+  removeBody: "lambexpand removes the password from your system’s password store. This cannot be undone.",
   removeConfirm: "Remove password",
-  failed: "Iamb could not do that. Try again.",
+  failed: "lambexpand could not do that. Try again.",
 } as const;
 
 function failureText(e: unknown): string {

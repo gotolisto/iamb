@@ -37,8 +37,8 @@ function Invoke-Exe([string] $exe, [string[]] $arguments, [int] $seconds) {
   }
 }
 
-$installDir = Join-Path $env:LOCALAPPDATA 'Iamb'
-$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Iamb'
+$installDir = Join-Path $env:LOCALAPPDATA 'lambexpand'
+$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\lambexpand'
 $desktop = Join-Path $installDir 'iamb-desktop.exe'
 $service = Join-Path $installDir 'iamb-service.exe'
 $syncAgent = Join-Path $installDir 'iamb-sync.exe'
@@ -58,7 +58,7 @@ Ok "installed $(Split-Path -Leaf $Installer) silently into $installDir"
 foreach ($f in @($desktop, $service, $syncAgent, $uninstaller)) {
   if (-not (Test-Path $f)) { Fail "$f is missing" }
 }
-if (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Iamb') {
+if (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\lambexpand') {
   Fail 'the installer registered itself machine-wide; it must be per user'
 }
 $entry = Get-ItemProperty -Path $uninstallKey -ErrorAction SilentlyContinue
@@ -94,7 +94,7 @@ function Stop-Service-Processes {
   Get-Process -Name 'iamb-service' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 $workerLog = Join-Path $serviceData 'logs\worker.log'
-$rejected = 'rejected a client: the peer is not the installed Iamb binary'
+$rejected = 'rejected a client: the peer is not the installed lambexpand binary'
 function Get-Rejections {
   if (-not (Test-Path $workerLog)) { return 0 }
   @(Select-String -Path $workerLog -SimpleMatch -Pattern $rejected).Count
@@ -153,9 +153,9 @@ while ((Test-Path $desktop) -or (Test-Path $service) -or (Test-Path $uninstallKe
   if ((Get-Date) -gt $deadline) { Fail 'files or the uninstall entry are still there 120 s after the uninstall' }
   Start-Sleep -Seconds 2
 }
-$run = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Iamb' -ErrorAction SilentlyContinue
-if ($run) { Fail 'the login item (Run value Iamb) is still there' }
-$shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Iamb.lnk'
+$run = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'lambexpand' -ErrorAction SilentlyContinue
+if ($run) { Fail 'the login item (Run value lambexpand) is still there' }
+$shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\lambexpand.lnk'
 if (Test-Path $shortcut) { Fail 'the Start menu shortcut is still there' }
 Ok 'uninstalled: program files, uninstall entry, Start menu shortcut and login item gone'
 exit 0

@@ -225,7 +225,7 @@ export function PaletteView({
   const [selected, setSelected] = useState(0);
   const [preview, setPreview] = useState<TemplatePreview | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // "Start it again" under "Iamb is not running.": idle, asked, or refused.
+  // "Start it again" under "lambexpand is not running.": idle, asked, or refused.
   const [restart, setRestart] = useState<"idle" | "starting" | "failed">("idle");
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);

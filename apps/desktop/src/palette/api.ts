@@ -25,7 +25,7 @@ export const FOCUS_LOST = "focus_lost";
 /** What the palette shows when it opens (`PaletteOpen` in src-tauri/src/palette.rs). */
 export interface PaletteOpen {
   session: number;
-  /** Opened from Iamb's own window: a pick selects the snippet in the library. */
+  /** Opened from lambexpand's own window: a pick selects the snippet in the library. */
   ownWindow: boolean;
   /** The app the text goes into, when the platform can name it. */
   app: string | null;
@@ -158,7 +158,7 @@ export interface PaletteApi {
   preview: (id: string) => Promise<TemplatePreview | null>;
   /** What the user did. Rejects with `FOCUS_LOST` when the focus could not be given back. */
   pick: (session: number, action: PickAction) => Promise<void>;
-  /** "Start it again" under "Iamb is not running.": starts the background service again. */
+  /** "Start it again" under "lambexpand is not running.": starts the background service again. */
   restartService?: () => Promise<void>;
 }
 

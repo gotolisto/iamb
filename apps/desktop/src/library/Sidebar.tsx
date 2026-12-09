@@ -150,7 +150,7 @@ export function Sidebar(props: SidebarProps) {
 
   const statusItems = (): OpenMenu["items"] => [
     {
-      label: props.status.paused ? "Resume Iamb" : "Pause Iamb",
+      label: props.status.paused ? "Resume lambexpand" : "Pause lambexpand",
       onSelect: props.onTogglePause,
       disabled: !props.status.running,
     },
@@ -345,7 +345,7 @@ export function Sidebar(props: SidebarProps) {
           aria-haspopup="menu"
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
-            props.onStatus({ x: r.left, y: r.top - 44, label: "Iamb", items: statusItems() });
+            props.onStatus({ x: r.left, y: r.top - 44, label: "lambexpand", items: statusItems() });
           }}
         >
           <span

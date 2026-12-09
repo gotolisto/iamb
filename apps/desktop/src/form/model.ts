@@ -141,7 +141,7 @@ export const copy = {
   startEmpty: "Start empty",
   stillHere: "Your answers are still here.",
   couldNotGetBack: (app: string | null) =>
-    app ? `Iamb could not get back to ${app}.` : "Iamb could not get back to the app.",
+    app ? `lambexpand could not get back to ${app}.` : "lambexpand could not get back to the app.",
   // Insert hands the focus back to the same window again (src-tauri/src/form.rs): the advice
   // names only what Insert can do. A window that is gone ends the form instead (a notice).
   nothingTyped: "Nothing was typed. Press Insert to try again, or cancel.",

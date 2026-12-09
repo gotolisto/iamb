@@ -220,7 +220,7 @@ pub fn open(app: &AppHandle, mode: &str) -> tauri::Result<()> {
     };
     let window = WebviewWindowBuilder::new(app, ONBOARDING, WebviewUrl::App(page.into()))
         .general_autofill_enabled(false)
-        .title("Welcome to Iamb")
+        .title("Welcome to lambexpand")
         .inner_size(WIDTH, HEIGHT)
         .resizable(false)
         .maximizable(false)
@@ -328,9 +328,9 @@ impl MenuEntries {
         Ok(Self {
             menu,
             anchor,
-            setup: MenuItem::with_id(app, SETUP_ID, "Set up Iamb…", true, None::<&str>)?,
+            setup: MenuItem::with_id(app, SETUP_ID, "Set up lambexpand…", true, None::<&str>)?,
             fix: MenuItem::with_id(app, FIX_ID, "Fix permissions…", true, None::<&str>)?,
-            start: MenuItem::with_id(app, START_ID, "Start Iamb again", true, None::<&str>)?,
+            start: MenuItem::with_id(app, START_ID, "Start lambexpand again", true, None::<&str>)?,
             setup_shown: AtomicBool::new(false),
             fix_shown: AtomicBool::new(false),
             start_shown: AtomicBool::new(false),

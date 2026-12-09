@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const banner = () => screen.getByRole("alert");
 
-describe("the library's \"Iamb is not running\" banner", () => {
+describe("the library's \"lambexpand is not running\" banner", () => {
   it("offers Start it again, reachable with the keyboard, and waits while the service starts", async () => {
     const restartService = vi.fn(() => Promise.resolve());
     await renderLibrary(createFake(), { connection: "disconnected", restartService });
@@ -27,7 +27,7 @@ describe("the library's \"Iamb is not running\" banner", () => {
     await renderLibrary(createFake(), { connection: "disconnected", restartService });
     await userEvent.setup().click(within(banner()).getByRole("button", { name: "Start it again" }));
     expect(
-      await within(banner()).findByText(/Iamb could not start it from here\. Quit Iamb from its menu and open it again\./),
+      await within(banner()).findByText(/lambexpand could not start it from here\. Quit lambexpand from its menu and open it again\./),
     ).toBeTruthy();
     expect((within(banner()).getByRole("button", { name: "Start it again" }) as HTMLButtonElement).disabled).toBe(false);
   });

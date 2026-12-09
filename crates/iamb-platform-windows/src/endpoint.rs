@@ -1224,7 +1224,7 @@ mod tests {
 
     #[test]
     fn a_test_binary_is_in_no_installation() {
-        // `target\` is not `%LOCALAPPDATA%\Iamb`: the policy trusts no peer for a test binary
+        // `target\` is not `%LOCALAPPDATA%\lambexpand`: the policy trusts no peer for a test binary
         // (the decision itself is tested in iamb_platform::installation).
         let own = std::env::current_exe().expect("test binary");
         assert_eq!(

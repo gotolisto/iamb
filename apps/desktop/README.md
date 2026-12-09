@@ -12,7 +12,7 @@ commands of the Rust side.
 | `src/` | The front end (Vite, React, TypeScript). `ipc.ts` is the typed API over the Tauri commands and events; `library/` the library window (task 3.3: sidebar, virtualised snippet list, editor; see below), `form/` the fill-in form panel (task 3.5; see below), `palette/` the search palette (task 3.6; see below); `styles/tokens.css` the design tokens, generated from `docs/ux/tokens.json` by `pnpm tokens` (`scripts/tokens.mjs`, the same rules as the mock-ups' builder); `styles/base.css` uses only those. |
 | `src-tauri/` | The `iamb-desktop` crate: `src/bridge/` (the connection to the service, reconnecting with backoff), `src/contract.rs` (what the front end sees and how it maps onto `iamb-ipc`), `src/app/` (tray, windows, commands), `src/crash.rs` and `src/log.rs` (as in the service, architecture §8). |
 | `src-tauri/tests/` | Bridge, message contract and crash-isolation tests against a worker on the mock platform. |
-| `icon-source/icon.svg` | The source of `src-tauri/icons/` (a placeholder mark); regenerate with `pnpm tauri icon icon-source/icon.svg -o src-tauri/icons` and keep only the desktop files. |
+| `icon-source/icon.svg` | The source of `src-tauri/icons/` (the lambexpand lamb-and-lamp mark on a cream tile); regenerate with `pnpm tauri icon icon-source/icon.svg -o src-tauri/icons` and keep only the desktop files. |
 
 ## Prerequisites
 

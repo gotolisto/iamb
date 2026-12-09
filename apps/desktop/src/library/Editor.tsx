@@ -34,7 +34,7 @@ import type { FieldView } from "../ipc";
 
 /** Exactly the specification's copy (flow 2, step 2). */
 export const CONTENT_PLACEHOLDER =
-  "The text Iamb types for you. Type { to insert a date, a fill-in field and more.";
+  "The text lambexpand types for you. Type { to insert a date, a fill-in field and more.";
 
 /** The question before a formatted snippet becomes plain text and would lose its formatting
  * (specification §4.3, "Kinds"; the wording is ours: the specification gives none). */

@@ -191,7 +191,7 @@ impl Tray {
             MenuItem::with_id(app, REOPEN_FORM, "Fill in the last form again…", true, none)?;
         let new = MenuItem::with_id(app, NEW_SNIPPET, "New snippet…", true, none)?;
         let open = MenuItem::with_id(app, OPEN_LIBRARY, "Open library", true, none)?;
-        let pause = CheckMenuItem::with_id(app, PAUSE, "Pause Iamb", false, false, none)?;
+        let pause = CheckMenuItem::with_id(app, PAUSE, "Pause lambexpand", false, false, none)?;
         let exclusion = MenuItem::with_id(app, EXCLUDE, "Never expand in this app", true, none)?;
         let why = MenuItem::with_id(app, WHY, "Why didn’t it expand?", true, none)?;
         let settings = MenuItem::with_id(app, SETTINGS, "Settings…", true, Some("CmdOrCtrl+,"))?;
@@ -215,7 +215,7 @@ impl Tray {
         // The separator's id is the system's; the entries go right after it.
         let setup = MenuEntries::new(app, menu.clone(), separator.id().clone())?;
         let mut builder = TrayIconBuilder::with_id("iamb")
-            .tooltip("Iamb")
+            .tooltip("lambexpand")
             .menu(&menu)
             .show_menu_on_left_click(true)
             .on_tray_icon_event(|icon, event| on_icon_event(icon.app_handle(), &event))
