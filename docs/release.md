@@ -78,8 +78,8 @@ Settings, Rules, Rulesets, a tag ruleset for `v*` that only the owner can bypass
 
 | Build | First open of the downloaded disk image and app |
 | --- | --- |
-| Unsigned (ad-hoc signature, not notarized) | "Apple could not verify 'Iamb' is free of malware…" with only *Done* and *Move to Bin*. The user has to open System Settings, Privacy & Security, click *Open Anyway* and confirm with their password; Control-click *Open* no longer gets around this on macOS 15. Accessibility and Input Monitoring grants belong to an ad-hoc identity that changes with every build, so they have to be given again after each update |
-| Signed and notarized | The usual first-launch question for any app downloaded from the internet ("'Iamb' is an app downloaded from the Internet. Are you sure you want to open it?"), naming the developer. There is no malware warning. Then onboarding asks for Accessibility and Input Monitoring for "lambexpand Service". These grants survive updates because the signing identity stays the same (ADR-0021) |
+| Unsigned (ad-hoc signature, not notarized) | "Apple could not verify 'lambexpand' is free of malware…" with only *Done* and *Move to Bin*. The user has to open System Settings, Privacy & Security, click *Open Anyway* and confirm with their password; Control-click *Open* no longer gets around this on macOS 15. Accessibility and Input Monitoring grants belong to an ad-hoc identity that changes with every build, so they have to be given again after each update |
+| Signed and notarized | The usual first-launch question for any app downloaded from the internet ("'lambexpand' is an app downloaded from the Internet. Are you sure you want to open it?"), naming the developer. There is no malware warning. Then onboarding asks for Accessibility and Input Monitoring for "lambexpand Service". These grants survive updates because the signing identity stays the same (ADR-0021) |
 
 Installing means dragging `lambexpand.app` to Applications. Uninstalling means moving it to the Bin.
 macOS then removes the login item. The data in `~/Library/Application Support/lambexpand/` stays.
