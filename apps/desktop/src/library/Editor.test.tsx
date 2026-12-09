@@ -339,7 +339,7 @@ describe("changes made elsewhere", () => {
     await typeContent("kept");
     fake.setDown("disconnected");
     await user.click(saveButton());
-    expect(await screen.findByText("Iamb is not running. Your changes stay here until it is back.")).toBeTruthy();
+    expect(await screen.findByText("lambexpand is not running. Your changes stay here until it is back.")).toBeTruthy();
     expect(contentText()).toBe("kept");
     fake.setDown(null);
     await user.click(saveButton());

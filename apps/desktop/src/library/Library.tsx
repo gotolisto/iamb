@@ -145,7 +145,7 @@ export function Library({ env }: { env: LibraryEnv }) {
     }
   }, []);
   const [sort, setSort] = useState<SortMode>(initial.current.sort);
-  // "Start it again" in the "Iamb is not running" banner: idle, waiting for the service, or refused.
+  // "Start it again" in the "lambexpand is not running" banner: idle, waiting for the service, or refused.
   const [restart, setRestart] = useState<"idle" | "starting" | "failed">("idle");
   const [view, setView] = useState<View>(requested.current ?? initial.current.view ?? { kind: "all" });
   const [filter, setFilter] = useState("");
@@ -237,12 +237,12 @@ export function Library({ env }: { env: LibraryEnv }) {
   useEffect(() => {
     document.title =
       view.kind === "settings"
-        ? "Iamb – Settings"
+        ? "lambexpand – Settings"
         : view.kind === "health"
-          ? "Iamb – Library health"
+          ? "lambexpand – Library health"
           : view.kind === "diagnostics"
-            ? "Iamb – Why didn’t it expand?"
-            : `Iamb – ${scopeName}`;
+            ? "lambexpand – Why didn’t it expand?"
+            : `lambexpand – ${scopeName}`;
   }, [view, scopeName]);
 
   // ---- Leaving an editor with unsaved changes ---------------------------------------------
@@ -265,7 +265,7 @@ export function Library({ env }: { env: LibraryEnv }) {
     );
   }, [env, api]);
 
-  // "Quit Iamb" from the tray asks about unsaved edits as the close does (the Phase 3 UI
+  // "Quit lambexpand" from the tray asks about unsaved edits as the close does (the Phase 3 UI
   // review's finding 17).
   useEffect(() => {
     if (!env.onQuitRequested) return;
@@ -894,7 +894,7 @@ export function Library({ env }: { env: LibraryEnv }) {
   })();
 
   const status = {
-    text: !online ? (env.connection === "connecting" ? "Connecting…" : "Iamb is not running") : env.paused ? (env.pausedKept ? "Iamb is still paused" : "Iamb is paused") : "Iamb is on",
+    text: !online ? (env.connection === "connecting" ? "Connecting…" : "lambexpand is not running") : env.paused ? (env.pausedKept ? "lambexpand is still paused" : "lambexpand is paused") : "lambexpand is on",
     paused: env.paused,
     running: online,
   };
@@ -1047,8 +1047,8 @@ export function Library({ env }: { env: LibraryEnv }) {
         <div className="banner danger window-banner" role="alert">
           <Icon name="warn" />
           <p>
-            <strong>Iamb is not running.</strong> Its background service stopped, so nothing can be saved or expanded.
-            {restart === "failed" ? " Iamb could not start it from here. Quit Iamb from its menu and open it again." : ""}
+            <strong>lambexpand is not running.</strong> Its background service stopped, so nothing can be saved or expanded.
+            {restart === "failed" ? " lambexpand could not start it from here. Quit lambexpand from its menu and open it again." : ""}
           </p>
           {env.restartService && (
             <button type="button" className="button" disabled={restart === "starting"} aria-busy={restart === "starting" ? true : undefined} onClick={() => void startAgain()}>

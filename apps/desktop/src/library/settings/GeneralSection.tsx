@@ -44,12 +44,12 @@ export function GeneralSection({ env, data, mac, offline }: SectionProps) {
     <>
       {loginItem && (
         <Row
-          label="Start Iamb when I log in"
+          label="Start lambexpand when I log in"
           help={
             login === "requires_approval"
               ? "macOS asks you to approve this once, in System Settings, under Login Items."
               : login === "unavailable"
-                ? `This copy of Iamb cannot start at login. Open it from the ${where}.`
+                ? `This copy of lambexpand cannot start at login. Open it from the ${where}.`
                 : undefined
           }
           message={messages.login ?? null}
@@ -65,7 +65,7 @@ export function GeneralSection({ env, data, mac, offline }: SectionProps) {
                 loginItem(on).then(setLogin, () =>
                   set("login", {
                     kind: "error",
-                    text: `Iamb could not change this. It is not a problem: you can start it from the ${where}.`,
+                    text: `lambexpand could not change this. It is not a problem: you can start it from the ${where}.`,
                   }),
                 );
               }}
@@ -75,7 +75,7 @@ export function GeneralSection({ env, data, mac, offline }: SectionProps) {
       )}
       <Row
         label="Expand snippets as I type"
-        help="Turn this off to pause Iamb everywhere. The menu has the same switch."
+        help="Turn this off to pause lambexpand everywhere. The menu has the same switch."
         message={messages.pause ?? null}
       >
         {(ids) => (
@@ -92,8 +92,8 @@ export function GeneralSection({ env, data, mac, offline }: SectionProps) {
         )}
       </Row>
       <Row
-        label={`Show the Iamb icon in the ${mac ? "menu bar" : "notification area"}`}
-        help={`Iamb keeps running without it. Open it from the ${mac ? "Dock" : "Start menu"}.`}
+        label={`Show the lambexpand icon in the ${mac ? "menu bar" : "notification area"}`}
+        help={`lambexpand keeps running without it. Open it from the ${mac ? "Dock" : "Start menu"}.`}
         message={messages.tray ?? null}
       >
         {(ids) => (

@@ -94,7 +94,7 @@ export function createFakeSettings(
     },
     openLogFolder: async () => {
       calls.push("openLogFolder");
-      if (refuseOpen) throw new Failure("unavailable", "Iamb could not open the folder");
+      if (refuseOpen) throw new Failure("unavailable", "lambexpand could not open the folder");
     },
     loginItem: async (enabled) => {
       calls.push(`loginItem ${String(enabled)}`);

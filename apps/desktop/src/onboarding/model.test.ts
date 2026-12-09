@@ -46,7 +46,7 @@ describe("the steps", () => {
 describe("the first snippet", () => {
   it("is refused with the sentences of the flow", () => {
     expect(snippetProblem({ abbreviation: ";e m", content: "x" })?.text).toBe("An abbreviation cannot contain spaces.");
-    expect(snippetProblem({ abbreviation: ";em", content: "  " })?.text).toBe("Type the text Iamb should type for you.");
+    expect(snippetProblem({ abbreviation: ";em", content: "  " })?.text).toBe("Type the text lambexpand should type for you.");
     expect(snippetProblem({ abbreviation: ";em", content: "ines@brindlewood.example" })).toBeNull();
     expect(conflictText(";em")).toBe(";em is already used by another snippet. Pick a different abbreviation.");
   });

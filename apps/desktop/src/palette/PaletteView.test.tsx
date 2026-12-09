@@ -242,7 +242,7 @@ describe("the search palette", () => {
     expect(h.api.pick).toHaveBeenCalledWith(4, { kind: "fill_again" });
   });
 
-  it("opened from Iamb's own window, Enter selects the snippet in the library", async () => {
+  it("opened from lambexpand's own window, Enter selects the snippet in the library", async () => {
     const h = await opened(openOf({ ownWindow: true }));
     const results = RET_RESULTS();
     h.answers.set("ret", results);
@@ -263,7 +263,7 @@ describe("the search palette", () => {
     await screen.findByText("4 of 76");
     await user.keyboard("{Enter}");
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Iamb could not get back to Mail. Click where the text should go and press Enter again.",
+      "lambexpand could not get back to Mail. Click where the text should go and press Enter again.",
     );
     // Enter again.
     await user.keyboard("{Enter}");
@@ -348,11 +348,11 @@ describe("a service that does not answer", () => {
       vi.advanceTimersByTime(SLOW_MS + 10);
     });
     expect(document.querySelector(".pl-list")?.getAttribute("data-dim")).toBe("true");
-    expect(screen.queryByText("Iamb is not running.")).toBeNull();
+    expect(screen.queryByText("lambexpand is not running.")).toBeNull();
     await act(async () => {
       vi.advanceTimersByTime(DOWN_MS);
     });
-    expect(screen.getByText("Iamb is not running.")).toBeTruthy();
+    expect(screen.getByText("lambexpand is not running.")).toBeTruthy();
     // The previous results stay, dimmed (flow 5); without a way to restart, no button offers one.
     expect(screen.getAllByRole("option").length).toBeGreaterThan(0);
     expect(document.querySelector(".pl-list")?.getAttribute("data-dim")).toBe("true");
@@ -385,7 +385,7 @@ describe("a service that does not answer", () => {
       vi.advanceTimersByTime(DOWN_MS + SLOW_MS);
     });
     await user.click(screen.getByRole("button", { name: "Start it again" }));
-    await screen.findByText(/Iamb could not start it from here/);
+    await screen.findByText(/lambexpand could not start it from here/);
   });
 
   it("keeps the previous results on screen while a newer search is pending", async () => {
@@ -408,7 +408,7 @@ describe("a service that does not answer", () => {
       screen.getByRole("combobox"),
       "x",
     );
-    expect(await screen.findByText("Iamb is not running.")).toBeTruthy();
+    expect(await screen.findByText("lambexpand is not running.")).toBeTruthy();
   });
 });
 

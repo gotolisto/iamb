@@ -143,7 +143,7 @@ fn panel<'a>(
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     WebviewWindowBuilder::new(app, label, page())
         .general_autofill_enabled(false)
-        .title("Iamb")
+        .title("lambexpand")
         .visible(false)
         .focused(false)
         .decorations(false)
@@ -350,7 +350,7 @@ pub fn notice_position(origin: (i32, i32), area: (u32, u32), scale: f64, top: bo
 fn notice_builder(app: &AppHandle) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
     WebviewWindowBuilder::new(app, NOTICE, page())
         .general_autofill_enabled(false)
-        .title("Iamb")
+        .title("lambexpand")
         .visible(false)
         .focused(false)
         .focusable(false)
@@ -450,7 +450,7 @@ fn library_builder(app: &AppHandle) -> WebviewWindowBuilder<'_, tauri::Wry, AppH
     WebviewWindowBuilder::new(app, LIBRARY, page())
         // The web view's own autofill stays off (specification §9, rule 1).
         .general_autofill_enabled(false)
-        .title("Iamb")
+        .title("lambexpand")
         .inner_size(960.0, 640.0)
         .min_inner_size(640.0, 400.0)
         // Zoom in, out and reset: Ctrl and + - 0 (Windows: the web view's own; macOS and Linux:

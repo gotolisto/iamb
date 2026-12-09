@@ -137,7 +137,7 @@ export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /** What the field says when an image cannot be added. */
-export const IMAGE_REFUSED = "Iamb can add PNG, JPEG, GIF and WebP images of up to 5 MB.";
+export const IMAGE_REFUSED = "lambexpand can add PNG, JPEG, GIF and WebP images of up to 5 MB.";
 export const IMAGE_FAILED = "The image could not be added. Try again.";
 
 /** Consecutive typing is undone as one step when it follows within this time. */

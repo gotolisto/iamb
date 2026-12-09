@@ -15,7 +15,7 @@ export interface OnboardingEnv {
   settings: Pick<SettingsApi, "putSetting">;
   /** The bridge's state, read afresh. */
   status: () => Promise<StatusView>;
-  /** Resumes expansion ("Iamb is paused. [Resume]"). */
+  /** Resumes expansion ("lambexpand is paused. [Resume]"). */
   resume: () => Promise<unknown>;
   /** The platform's keyboard: macOS writes ⌘ and symbols, and has the permissions step. */
   mac: boolean;

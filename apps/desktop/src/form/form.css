@@ -149,7 +149,7 @@
   height: 16px;
   margin: 0;
   flex: none;
-  accent-color: var(--color-accent-solid);
+  accent-color: var(--color-control-checked);
 }
 
 .ff-banner {

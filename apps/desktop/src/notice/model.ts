@@ -29,17 +29,17 @@ export function isNotice(v: unknown): v is Notice {
 
 /** The reason's sentence (§6.2, "In a notice"). */
 const REASONS: Record<string, string> = {
-  refused_secure_field: "The cursor is in a password field. Iamb does not type there.",
+  refused_secure_field: "The cursor is in a password field. lambexpand does not type there.",
   refused_not_password_field:
     "The cursor is not in a password field. Turn on “Any field” for this password to type it here.",
   password_unavailable: "Its value could not be read from the system's password store.",
   refused_excluded_app: "You excluded this app.",
-  refused_unknown_focus: "Iamb cannot see into this window, so it stays out.",
+  refused_unknown_focus: "lambexpand cannot see into this window, so it stays out.",
   refused_composing: "Your keyboard is composing text. Finish the word and try again.",
   request_cancelled: "You moved to another app before the text could be typed.",
   // Not in §6.2: the window did not come back to the front after the form or the palette.
   request_focus_timeout: "Its window did not come back to the front in time.",
-  injection_busy: "Iamb was still typing the previous snippet. Try again.",
+  injection_busy: "lambexpand was still typing the previous snippet. Try again.",
   unknown_snippet: "That snippet was deleted.",
   // Not in §6.2: the window a form was for was closed, or its app quit (src-tauri/src/form.rs).
   form_target_gone: "Its window was closed.",
@@ -56,7 +56,7 @@ export function noticeText(n: Notice): { title: string; sentence: string } {
   const title = n.label ? `“${n.label}” was not inserted` : "Nothing was inserted";
   const reason = n.code.startsWith("E_")
     ? "This snippet has an error."
-    : (REASONS[n.code] ?? "Iamb could not type it here.");
+    : (REASONS[n.code] ?? "lambexpand could not type it here.");
   if (!n.form || n.code === "unknown_snippet") return { title, sentence: reason };
   const where = n.shortcut
     ? `press ${n.shortcut} where the text should go`

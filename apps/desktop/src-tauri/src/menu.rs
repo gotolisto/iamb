@@ -115,7 +115,7 @@ pub fn snippet_count(n: u64) -> String {
 pub fn status(view: &StatusView, missing: u8) -> MenuStatus {
     match (view.connection, view.service.as_ref()) {
         (ConnectionState::Disconnected, _) => MenuStatus {
-            title: "Iamb is not running",
+            title: "lambexpand is not running",
             detail: Some("Its background service stopped.".to_owned()),
             icon: IconState::NeedsYou,
             needs: Some(NeedsItem::StartAgain),
@@ -127,7 +127,7 @@ pub fn status(view: &StatusView, missing: u8) -> MenuStatus {
             needs: None,
         },
         (ConnectionState::Connected, Some(_)) if missing > 0 => MenuStatus {
-            title: "Iamb cannot expand yet",
+            title: "lambexpand cannot expand yet",
             detail: Some(permissions_missing(missing)),
             icon: IconState::NeedsYou,
             needs: Some(NeedsItem::FixPermissions),
@@ -135,28 +135,28 @@ pub fn status(view: &StatusView, missing: u8) -> MenuStatus {
         // A pause that outlived a quit, a logout or a restart (the beta review's
         // re-verification, N5): the user may not remember it.
         (ConnectionState::Connected, Some(s)) if s.paused && s.paused_kept => MenuStatus {
-            title: "Iamb is still paused",
+            title: "lambexpand is still paused",
             detail: Some(
-                "Paused since before Iamb last started. Typed abbreviations do not expand."
+                "Paused since before lambexpand last started. Typed abbreviations do not expand."
                     .to_owned(),
             ),
             icon: IconState::Paused,
             needs: None,
         },
         (ConnectionState::Connected, Some(s)) if s.paused => MenuStatus {
-            title: "Iamb is paused",
+            title: "lambexpand is paused",
             detail: Some("Typed abbreviations do not expand. Search still works.".to_owned()),
             icon: IconState::Paused,
             needs: None,
         },
         (ConnectionState::Connected, Some(s)) if !s.listener => MenuStatus {
-            title: "Iamb cannot expand yet",
+            title: "lambexpand cannot expand yet",
             detail: None,
             icon: IconState::NeedsYou,
             needs: None,
         },
         (ConnectionState::Connected, Some(s)) => MenuStatus {
-            title: "Iamb is on",
+            title: "lambexpand is on",
             detail: Some(snippet_count(s.snippets)),
             icon: IconState::On,
             needs: None,
@@ -463,7 +463,11 @@ pub fn exclusion_item<'a>(
 /// "Quit Iamb" (macOS) / "Exit Iamb" (Windows) (specification §7).
 #[must_use]
 pub const fn quit_label(windows: bool) -> &'static str {
-    if windows { "Exit Iamb" } else { "Quit Iamb" }
+    if windows {
+        "Exit lambexpand"
+    } else {
+        "Quit lambexpand"
+    }
 }
 
 /// The search shortcut as the menu's accelerator text understands it: the stored chord
@@ -767,7 +771,7 @@ mod tests {
     #[test]
     fn the_first_line_follows_the_specification() {
         let on = status(&connected(false, true, 76), 0);
-        assert_eq!(on.title, "Iamb is on");
+        assert_eq!(on.title, "lambexpand is on");
         assert_eq!(on.detail.as_deref(), Some("76 snippets"));
         assert_eq!(on.icon, IconState::On);
         assert_eq!(on.needs, None);
@@ -777,7 +781,7 @@ mod tests {
         );
 
         let paused = status(&connected(true, true, 76), 0);
-        assert_eq!(paused.title, "Iamb is paused");
+        assert_eq!(paused.title, "lambexpand is paused");
         assert_eq!(
             paused.detail.as_deref(),
             Some("Typed abbreviations do not expand. Search still works.")
@@ -790,15 +794,15 @@ mod tests {
             service.paused_kept = true;
         }
         let kept = status(&view, 0);
-        assert_eq!(kept.title, "Iamb is still paused");
+        assert_eq!(kept.title, "lambexpand is still paused");
         assert_eq!(
             kept.detail.as_deref(),
-            Some("Paused since before Iamb last started. Typed abbreviations do not expand.")
+            Some("Paused since before lambexpand last started. Typed abbreviations do not expand.")
         );
         assert_eq!(kept.icon, IconState::Paused);
 
         let down = status(&bare(ConnectionState::Disconnected), 0);
-        assert_eq!(down.title, "Iamb is not running");
+        assert_eq!(down.title, "lambexpand is not running");
         assert_eq!(
             down.detail.as_deref(),
             Some("Its background service stopped.")
@@ -807,7 +811,7 @@ mod tests {
         assert_eq!(down.needs, Some(NeedsItem::StartAgain));
 
         let missing = status(&connected(false, false, 76), 2);
-        assert_eq!(missing.title, "Iamb cannot expand yet");
+        assert_eq!(missing.title, "lambexpand cannot expand yet");
         assert_eq!(missing.detail.as_deref(), Some("2 permissions are missing"));
         assert_eq!(missing.icon, IconState::NeedsYou);
         assert_eq!(missing.needs, Some(NeedsItem::FixPermissions));
@@ -828,7 +832,7 @@ mod tests {
         assert_eq!(connecting.needs, None);
         // A listener that is off without a missing permission: needs you, no item to offer.
         let deaf = status(&connected(false, false, 3), 0);
-        assert_eq!(deaf.title, "Iamb cannot expand yet");
+        assert_eq!(deaf.title, "lambexpand cannot expand yet");
         assert_eq!(deaf.icon, IconState::NeedsYou);
         assert_eq!(deaf.needs, None);
     }
@@ -864,8 +868,8 @@ mod tests {
 
     #[test]
     fn quit_is_exit_on_windows() {
-        assert_eq!(quit_label(true), "Exit Iamb");
-        assert_eq!(quit_label(false), "Quit Iamb");
+        assert_eq!(quit_label(true), "Exit lambexpand");
+        assert_eq!(quit_label(false), "Quit lambexpand");
     }
 
     #[test]

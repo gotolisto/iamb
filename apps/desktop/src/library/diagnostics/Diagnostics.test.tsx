@@ -21,24 +21,24 @@ const entries = () => screen.getByRole("list", { name: "Entries, newest first" }
 const items = () => within(entries()).getAllByRole("listitem");
 
 describe("the log", () => {
-  it("says when Iamb is paused, and when the pause is older than this start", async () => {
+  it("says when lambexpand is paused, and when the pause is older than this start", async () => {
     show(rig({}, { paused: true }));
     expect(
-      await screen.findByText("Iamb is paused. Typed abbreviations do not expand, and nothing is listed here for them."),
+      await screen.findByText("lambexpand is paused. Typed abbreviations do not expand, and nothing is listed here for them."),
     ).toBeTruthy();
     document.body.innerHTML = "";
     show(rig({}, { paused: true, pausedKept: true }));
-    expect(await screen.findByText(/^Iamb is still paused: it has been since before it last started\./)).toBeTruthy();
+    expect(await screen.findByText(/^lambexpand is still paused: it has been since before it last started\./)).toBeTruthy();
     document.body.innerHTML = "";
     show(rig());
-    await screen.findByText("Nothing has been held back since Iamb started.");
-    expect(screen.queryByText(/^Iamb is (still )?paused/)).toBeNull();
+    await screen.findByText("Nothing has been held back since lambexpand started.");
+    expect(screen.queryByText(/^lambexpand is (still )?paused/)).toBeNull();
   });
 
   it("says nothing was held back, and that nothing is recorded but codes", async () => {
     show(rig());
-    expect(await screen.findByText("Nothing has been held back since Iamb started.")).toBeTruthy();
-    expect(screen.getByText("Kept in memory only. Iamb never records what you typed.")).toBeTruthy();
+    expect(await screen.findByText("Nothing has been held back since lambexpand started.")).toBeTruthy();
+    expect(screen.getByText("Kept in memory only. lambexpand never records what you typed.")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Entries, newest first" })).toBeNull();
   });
 
@@ -163,7 +163,7 @@ describe("the log", () => {
 
   it("says Nothing has been held back when only technical entries exist", async () => {
     show(rig({}, {}, { diagnostics: [diagnostic({ code: "panel_focus_expired" })] }));
-    expect(await screen.findByText("Nothing has been held back since Iamb started.")).toBeTruthy();
+    expect(await screen.findByText("Nothing has been held back since lambexpand started.")).toBeTruthy();
   });
 
   it("adds the administrator hint on Windows only, and only for a window of a higher privilege level", async () => {
@@ -172,14 +172,14 @@ describe("the log", () => {
     expect(await screen.findByText(/It may be running as administrator\./)).toBeTruthy();
     document.body.innerHTML = "";
     show(rig({}, { mac: true }, elevated));
-    await screen.findByText(/Iamb cannot see into this window, so it stays out\./);
+    await screen.findByText(/lambexpand cannot see into this window, so it stays out\./);
     expect(screen.queryByText(/administrator/)).toBeNull();
     // Any other reason, or none (an older service), on Windows: no hint.
     for (const detail of ["timeout", "not_inspectable", null]) {
       document.body.innerHTML = "";
       const d = { diagnostics: [diagnostic({ code: "suspended_unknown_focus", app: "Terminal", detail })] };
       show(rig({}, { mac: false }, d));
-      await screen.findByText(/Iamb cannot see into this window, so it stays out\./);
+      await screen.findByText(/lambexpand cannot see into this window, so it stays out\./);
       expect(screen.queryByText(/administrator/), String(detail)).toBeNull();
     }
   });
@@ -358,10 +358,10 @@ describe("Test an abbreviation", () => {
       throw Object.assign(new Error("x"), { code: "unavailable", message: "busy" });
     };
     await typed(r, ";zz");
-    expect((await screen.findByText("Iamb is busy. Try again in a moment.")).className).toContain("error");
+    expect((await screen.findByText("lambexpand is busy. Try again in a moment.")).className).toContain("error");
   });
 
-  it("cannot be used while Iamb is not running", async () => {
+  it("cannot be used while lambexpand is not running", async () => {
     show(rig({}, { connection: "disconnected" }));
     expect(await screen.findByRole("textbox", { name: "Test an abbreviation" })).toHaveProperty("disabled", true);
     fireEvent.change(screen.getByRole("textbox", { name: "Test an abbreviation" }), { target: { value: "x" } });

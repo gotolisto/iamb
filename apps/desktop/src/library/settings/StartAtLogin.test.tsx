@@ -8,7 +8,7 @@ import { rig } from "./testkit";
 
 afterEach(cleanup);
 
-const loginSwitch = () => screen.getByRole("switch", { name: "Start Iamb when I log in" });
+const loginSwitch = () => screen.getByRole("switch", { name: "Start lambexpand when I log in" });
 
 async function open(r: ReturnType<typeof rig>) {
   render(<SettingsView env={r.env} />);
@@ -16,7 +16,7 @@ async function open(r: ReturnType<typeof rig>) {
   await waitFor(() => expect((loginSwitch() as HTMLButtonElement).disabled).toBe(false));
 }
 
-describe("Start Iamb when I log in (Settings → General)", () => {
+describe("Start lambexpand when I log in (Settings → General)", () => {
   it("shows what the system has and changes it at once, from the keyboard", async () => {
     const r = rig();
     await open(r);
@@ -36,10 +36,10 @@ describe("Start Iamb when I log in (Settings → General)", () => {
     expect(screen.getByText("macOS asks you to approve this once, in System Settings, under Login Items.")).toBeTruthy();
   });
 
-  it("is off and cannot be changed where this copy of Iamb has no login item", async () => {
+  it("is off and cannot be changed where this copy of lambexpand has no login item", async () => {
     const r = rig({}, {}, { login: "unavailable" });
     render(<SettingsView env={r.env} />);
-    await screen.findByText("This copy of Iamb cannot start at login. Open it from the Start menu.");
+    await screen.findByText("This copy of lambexpand cannot start at login. Open it from the Start menu.");
     expect((loginSwitch() as HTMLButtonElement).disabled).toBe(true);
     expect(loginSwitch().getAttribute("aria-describedby")).toBeTruthy();
   });
@@ -51,6 +51,6 @@ describe("Start Iamb when I log in (Settings → General)", () => {
     await userEvent.setup().click(loginSwitch());
     expect(
       (await screen.findByRole("alert")).textContent,
-    ).toBe("Iamb could not change this. It is not a problem: you can start it from the Start menu.");
+    ).toBe("lambexpand could not change this. It is not a problem: you can start it from the Start menu.");
   });
 });

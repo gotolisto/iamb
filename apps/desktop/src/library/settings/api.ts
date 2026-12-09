@@ -65,7 +65,7 @@ export interface TestResult {
   error: string | null;
 }
 
-/** "Start Iamb when I log in" as the system has it (`LoginView` in src-tauri/src/onboarding.rs). */
+/** "Start lambexpand when I log in" as the system has it (`LoginView` in src-tauri/src/onboarding.rs). */
 export type LoginState = "enabled" | "disabled" | "requires_approval" | "unavailable";
 
 /** Settings → About: this build's version and the folder of the log files. */

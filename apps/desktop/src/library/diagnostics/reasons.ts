@@ -75,7 +75,7 @@ export const TEMPLATE_ERROR_CODES = [
 
 const REASONS: Record<string, Reason> = {
   // Suspensions: what the service held back by itself.
-  suspended_secure_field: fixed("Not expanding in a password field", "Iamb stores no keys there."),
+  suspended_secure_field: fixed("Not expanding in a password field", "lambexpand stores no keys there."),
   suspended_excluded_app: {
     title: (c) => `Not expanding in ${appName(c)}`,
     detail: () => "You excluded this app.",
@@ -86,7 +86,7 @@ const REASONS: Record<string, Reason> = {
     // The hint only when Windows said the window's program has a higher privilege level: for
     // any other reason it would send the user looking in the wrong place.
     detail: (c) =>
-      `Iamb cannot see into this window, so it stays out.${!c.mac && c.detail === "elevated" ? " It may be running as administrator." : ""}`,
+      `lambexpand cannot see into this window, so it stays out.${!c.mac && c.detail === "elevated" ? " It may be running as administrator." : ""}`,
   },
   suspended_composing: fixed("Not expanding while your keyboard composes text", "An input method is on."),
 
@@ -107,10 +107,10 @@ const REASONS: Record<string, Reason> = {
     "The system's password store did not answer. Save the password again.",
   ),
   refused_unknown_focus: {
-    title: (c) => `${quoted(c)} was not inserted: Iamb cannot see into this window`,
+    title: (c) => `${quoted(c)} was not inserted: lambexpand cannot see into this window`,
   },
   refused_own_window: {
-    title: (c) => `${quoted(c)} was not inserted into Iamb's own window`,
+    title: (c) => `${quoted(c)} was not inserted into lambexpand's own window`,
   },
   refused_composing: {
     title: (c) => `${quoted(c)} was not inserted: your keyboard was composing text`,
@@ -121,12 +121,12 @@ const REASONS: Record<string, Reason> = {
 
   // Typing.
   injection_busy: {
-    title: (c) => `${quoted(c)} was not inserted: Iamb was still typing the previous snippet`,
+    title: (c) => `${quoted(c)} was not inserted: lambexpand was still typing the previous snippet`,
   },
   injection_cancelled: {
     title: (c) => `${quoted(c)} was stopped halfway`,
     detail: () =>
-      "You switched windows or pressed a key that moves the cursor while Iamb was typing. What was already typed stayed where it was.",
+      "You switched windows or pressed a key that moves the cursor while lambexpand was typing. What was already typed stayed where it was.",
   },
   typed_during_injection: {
     title: (c) => `Keys you typed while ${quoted(c)} was being typed may be out of order`,
@@ -135,7 +135,7 @@ const REASONS: Record<string, Reason> = {
   attachment_missing: {
     title: (c) => `${quoted(c)} was typed without its formatting`,
     detail: () =>
-      "An image or file it shows is not on this computer, so Iamb typed the plain text instead.",
+      "An image or file it shows is not on this computer, so lambexpand typed the plain text instead.",
     action: "open_snippet",
   },
 
@@ -145,17 +145,17 @@ const REASONS: Record<string, Reason> = {
   },
   form_no_ui_host: {
     title: (c) => `${quoted(c)} could not show its form`,
-    detail: () => "Iamb's window process was restarting. Type the abbreviation again.",
+    detail: () => "lambexpand's window process was restarting. Type the abbreviation again.",
   },
   form_not_acknowledged: {
     title: (c) => `${quoted(c)} could not show its form`,
-    detail: () => "Iamb's window process was restarting. Type the abbreviation again.",
+    detail: () => "lambexpand's window process was restarting. Type the abbreviation again.",
   },
   // Not in the specification's table: the window process vanished while a form was open. It is
   // the same experience as the two above, so it reads the same way.
   form_ui_host_gone: {
     title: () => "A fill-in form was closed",
-    detail: () => "Iamb's window process stopped while the form was open. Nothing was typed. Type the abbreviation again.",
+    detail: () => "lambexpand's window process stopped while the form was open. Nothing was typed. Type the abbreviation again.",
   },
   // Not in the specification's table (the Phase 3 UI review's finding 1): a form whose window
   // was closed, or whose app quit, ends instead of waiting for ever.
@@ -165,7 +165,7 @@ const REASONS: Record<string, Reason> = {
   },
   form_expired: {
     title: () => "A fill-in form was closed",
-    detail: () => "Iamb's window process stopped answering while the form was open. Nothing was typed. Type the abbreviation again.",
+    detail: () => "lambexpand's window process stopped answering while the form was open. Nothing was typed. Type the abbreviation again.",
   },
   no_last_form: fixed("There is no earlier form to fill in again", "Answers are kept for 30 minutes."),
 
@@ -177,22 +177,22 @@ const REASONS: Record<string, Reason> = {
 
   // Technical entries (§6.2, last row; the sentences are this page's, for bug reports).
   keys_for_unreported_window: technical(
-    "Keys were typed in a window the system had not reported yet. Iamb did not match them until it caught up.",
+    "Keys were typed in a window the system had not reported yet. lambexpand did not match them until it caught up.",
   ),
   unexpected_injection_event: technical(
     "A signal arrived that did not belong to the snippet being typed. It was ignored.",
   ),
   unknown_form_session: technical("An answer named a form that was not open. It was ignored."),
   panel_focus_expired: technical(
-    "Iamb's window process stopped renewing its hold on the keyboard, so keys count as typed into the app again.",
+    "lambexpand's window process stopped renewing its hold on the keyboard, so keys count as typed into the app again.",
   ),
   endpoint_unavailable: technical(
-    "Iamb's windows could not connect to the service. Expanding goes on; Iamb tries again every 5 seconds.",
+    "lambexpand's windows could not connect to the service. Expanding goes on; lambexpand tries again every 5 seconds.",
   ),
   request_focus_timeout: technical(
     "A request waited for its window to take the focus and gave up. Nothing was typed.",
   ),
-  suspended_own_window: technical("One of Iamb's own windows has the focus."),
+  suspended_own_window: technical("One of lambexpand's own windows has the focus."),
 };
 
 for (const code of TEMPLATE_ERROR_CODES) {
@@ -211,7 +211,7 @@ export function reasonOf(code: string): Reason {
   return (
     REASONS[code] ?? {
       title: () => "",
-      detail: () => "This code is not known to this version of Iamb.",
+      detail: () => "This code is not known to this version of lambexpand.",
       technical: true,
     }
   );

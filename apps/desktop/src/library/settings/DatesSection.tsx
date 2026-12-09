@@ -65,7 +65,7 @@ function FormatRow({
     if (bad === null && draft !== "" && draft !== value) onSave(draft);
   };
   return (
-    <Row label={label} message={customOn && (bad !== null || draft === "") ? { kind: "error", text: bad !== null ? `Iamb does not know “${bad}”. See the list of date codes.` : "Write a format, for example " + fallback + "." } : message}>
+    <Row label={label} message={customOn && (bad !== null || draft === "") ? { kind: "error", text: bad !== null ? `lambexpand does not know “${bad}”. See the list of date codes.` : "Write a format, for example " + fallback + "." } : message}>
       {(ids) => (
         <div className="st-stack">
           <select

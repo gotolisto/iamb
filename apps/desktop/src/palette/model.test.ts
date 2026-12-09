@@ -86,7 +86,7 @@ describe("what Enter does", () => {
     });
   });
 
-  it("selects the snippet in the library when opened from Iamb's own window", () => {
+  it("selects the snippet in the library when opened from lambexpand's own window", () => {
     expect(verbOf(items.asks, true)).toBe("select");
     expect(actionFor(items.asks, true)).toEqual({ kind: "show", id: items.asks.hit.row.id });
   });
@@ -192,9 +192,9 @@ describe("the copy", () => {
     expect(copy.count(4, 76)).toBe("4 of 76");
     expect(copy.hint).toBe("Type to search by abbreviation, label, text or tag.");
     expect(copy.couldNotGetBack("Mail")).toBe(
-      "Iamb could not get back to Mail. Click where the text should go and press Enter again.",
+      "lambexpand could not get back to Mail. Click where the text should go and press Enter again.",
     );
-    expect(copy.notRunning).toBe("Iamb is not running.");
+    expect(copy.notRunning).toBe("lambexpand is not running.");
     expect(keysFor("mac").edit).toBe("⌘E");
     expect(keysFor("win").edit).toBe("Ctrl+E");
   });

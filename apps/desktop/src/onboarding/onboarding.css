@@ -59,7 +59,7 @@
 }
 
 .ob-bar i.done {
-  background: var(--color-accent-solid);
+  background: var(--color-control-checked);
 }
 
 .ob-stack {
@@ -308,7 +308,7 @@
 }
 
 .ob-switch input:checked + .ob-track {
-  background: var(--color-accent-solid);
+  background: var(--color-control-checked);
 }
 
 .ob-switch input:checked + .ob-track::after {
@@ -320,7 +320,7 @@
   height: 16px;
   position: static;
   opacity: 1;
-  accent-color: var(--color-accent-solid);
+  accent-color: var(--color-control-checked);
 }
 
 /* ---- Banners -------------------------------------------------------------------------------- */

@@ -287,7 +287,10 @@ fn finishing_sets_done_and_the_window_stays_away_at_the_next_start() {
     let done = onboarding::is_done(&bridge).expect("settings");
     assert!(done, "it survives a restart");
     assert!(!onboarding::should_open_at_start(done, false));
-    assert!(!onboarding::menu_offers_setup(done), "no more Set up Iamb");
+    assert!(
+        !onboarding::menu_offers_setup(done),
+        "no more Set up lambexpand"
+    );
     bridge.stop();
 }
 

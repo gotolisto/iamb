@@ -1,4 +1,4 @@
-# Iamb design system
+# lambexpand design system (desktop)
 
 Status: proposed for review · Task 3.1 · Tokens: [`tokens.json`](tokens.json) ·
 Specification: [`spec.md`](spec.md) · Mock-ups: [`mockups/index.html`](mockups/index.html)
@@ -10,18 +10,21 @@ defect.
 
 ## 1. Character
 
-Iamb is a utility that people meet for a fraction of a second, many times a day. The interface
+lambexpand is a utility that people meet for a fraction of a second, many times a day. The interface
 is therefore plain, dense and still.
 
-- **Native first.** The system font, the system's window chrome, the system's button order. No
-  bundled font, no custom title bar.
-- **One accent, used for one thing:** the thing the Enter key will do, and the place the focus
-  is. Everything else is a neutral with a slight blue cast, so that greys sit with the accent.
+- **Native where it counts.** The system's window chrome and button order; no custom title bar.
+  The type is the brand's, as on the phone: Plus Jakarta Sans for the interface and JetBrains
+  Mono for abbreviations and code, bundled in `apps/desktop/src/fonts/` under the SIL Open Font
+  License (the licence texts sit beside them). Segoe UI and Cascadia Mono are the fallbacks.
+- **One accent, used for one thing:** sunshine yellow (`#FFC83D`) with ink text marks the thing
+  the Enter key will do. Selection is butter (`#FFEDB8`), links are ochre, focus is an ink ring
+  (sunshine in dark), and checked controls are ink (sunshine in dark), because yellow on cream
+  is too faint to be a boundary. Everything else is a warm neutral, cream and stone.
 - **Colour never carries meaning alone.** Every status has an icon and words; every macro chip
   has an icon and a label; a match in search is heavier as well as tinted.
-- **The mark** is the scansion of an iamb, a short syllable and a long one: a breve and a
-  macron (˘ ¯). It is the product in two strokes: something short becomes something long. It is
-  drawn in one colour so it works as a menu-bar template image and as a tray icon.
+- **The mark** is lambexpand's lamb-and-lamp, the same mark as on the phone: a lamb whose body is
+  the lamp's glow. The app icon is the compact mark on a cream tile (`icon-source/icon.svg`).
 
 ## 2. Tokens
 
@@ -55,62 +58,63 @@ a unit.
 | `macro` | `insert`, `ask`, `act`, `read`, each with `text` and `bg` | Macro chips, by what the macro does (§4.6) |
 | `tag` | `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey` | The dot of a tag. The stored `Tag.color` is one of these eight names, not a hex value, so a tag looks right in both themes |
 
-Light is white surfaces on a faintly blue-grey window; dark is the same structure inverted, with
-the accent lightened to a periwinkle that carries dark text. Neither theme uses pure black.
+Light is warm-white surfaces on a cream window; dark is the same structure on warm near-black,
+with the same sunshine accent carrying ink text. Neither theme uses pure black or pure white.
 
 ### 2.2 Contrast checks
 
 WCAG 2.1 relative-luminance contrast, computed by `python3 docs/ux/mockups/build.py --contrast`
 from the token values and floored to two decimals. Text needs 4.5:1 (success criterion 1.4.3);
-the outline of a control, a focus ring and a meaningful graphic need 3:1 (1.4.11). All 88 checks
+the outline of a control, a focus ring and a meaningful graphic need 3:1 (1.4.11). All 45 checks
 pass; `build.py --check` fails when one stops passing.
 
 | Foreground | Background | Use | Needs | Light | Dark |
 | --- | --- | --- | --- | --- | --- |
-| `text.primary` | `bg.surface` | Body text on a surface | 4.5 | 17.72 (`#16181F` on `#FFFFFF`) | 14.67 (`#ECEEF5` on `#1A1C23`) |
-| `text.primary` | `bg.app` | Body text on the window background | 4.5 | 16.43 (`#16181F` on `#F6F6F9`) | 16.00 (`#ECEEF5` on `#121318`) |
-| `text.primary` | `bg.subtle` | Text in a neutral chip or well | 4.5 | 15.30 (`#16181F` on `#EDEEF3`) | 12.51 (`#ECEEF5` on `#262933`) |
-| `text.primary` | `bg.hover` | Text of a hovered row | 4.5 | 14.77 (`#16181F` on `#E9EAF1`) | 11.83 (`#ECEEF5` on `#2A2D38`) |
-| `text.primary` | `bg.selected` | Text of a selected row | 4.5 | 14.08 (`#16181F` on `#E1E4FA`) | 10.69 (`#ECEEF5` on `#2B3060`) |
-| `text.primary` | `bg.highlight` | Matched characters in search results | 4.5 | 14.75 (`#16181F` on `#FFE9A8`) | 7.47 (`#ECEEF5` on `#5A4A12`) |
-| `text.secondary` | `bg.surface` | Help text and metadata on a surface | 4.5 | 7.08 (`#535868` on `#FFFFFF`) | 7.59 (`#A8ADBD` on `#1A1C23`) |
-| `text.secondary` | `bg.app` | Help text on the window background | 4.5 | 6.56 (`#535868` on `#F6F6F9`) | 8.28 (`#A8ADBD` on `#121318`) |
-| `text.secondary` | `bg.subtle` | Keyboard badge | 4.5 | 6.11 (`#535868` on `#EDEEF3`) | 6.47 (`#A8ADBD` on `#262933`) |
-| `text.secondary` | `bg.hover` | Metadata of a hovered row | 4.5 | 5.90 (`#535868` on `#E9EAF1`) | 6.12 (`#A8ADBD` on `#2A2D38`) |
-| `text.secondary` | `bg.selected` | Metadata of a selected row | 4.5 | 5.62 (`#535868` on `#E1E4FA`) | 5.53 (`#A8ADBD` on `#2B3060`) |
-| `text.on-accent` | `accent.solid` | Primary button label | 4.5 | 7.40 (`#FFFFFF` on `#3B45C4`) | 7.58 (`#14163A` on `#9BA4FF`) |
-| `text.on-accent` | `accent.solid-hover` | Primary button label, hovered | 4.5 | 9.32 (`#FFFFFF` on `#2F38A8`) | 9.53 (`#14163A` on `#B4BBFF`) |
-| `text.on-inverse` | `bg.inverse` | Toast and notice text | 4.5 | 13.64 (`#F1F2F6` on `#23252E`) | 14.49 (`#16181F` on `#E6E8F0`) |
+| `text.primary` | `bg.surface` | Body text on a surface | 4.5 | 17.31 (`#1A1814` on `#FFFCF6`) | 15.24 (`#F5F0E6` on `#1E1A14`) |
+| `text.primary` | `bg.app` | Body text on the window background | 4.5 | 15.60 (`#1A1814` on `#F5F0E6`) | 16.43 (`#F5F0E6` on `#15120E`) |
+| `text.primary` | `bg.subtle` | Text in a neutral chip or well | 4.5 | 14.52 (`#1A1814` on `#EFE8D8`) | 13.21 (`#F5F0E6` on `#2B261E`) |
+| `text.primary` | `bg.hover` | Text of a hovered row | 4.5 | 15.07 (`#1A1814` on `#F3ECDD`) | 12.83 (`#F5F0E6` on `#2E2820`) |
+| `text.primary` | `bg.selected` | Text of a selected row | 4.5 | 15.24 (`#1A1814` on `#FFEDB8`) | 11.03 (`#F5F0E6` on `#3D3220`) |
+| `text.primary` | `bg.highlight` | Matched characters in search results | 4.5 | 12.77 (`#1A1814` on `#FFD75E`) | 7.09 (`#F5F0E6` on `#6B4A00`) |
+| `text.secondary` | `bg.surface` | Help text and metadata on a surface | 4.5 | 7.81 (`#57503F` on `#FFFCF6`) | 9.48 (`#C9BFA8` on `#1E1A14`) |
+| `text.secondary` | `bg.app` | Help text on the window background | 4.5 | 7.04 (`#57503F` on `#F5F0E6`) | 10.22 (`#C9BFA8` on `#15120E`) |
+| `text.secondary` | `bg.subtle` | Keyboard badge | 4.5 | 6.55 (`#57503F` on `#EFE8D8`) | 8.22 (`#C9BFA8` on `#2B261E`) |
+| `text.secondary` | `bg.hover` | Metadata of a hovered row | 4.5 | 6.80 (`#57503F` on `#F3ECDD`) | 7.98 (`#C9BFA8` on `#2E2820`) |
+| `text.secondary` | `bg.selected` | Metadata of a selected row | 4.5 | 6.88 (`#57503F` on `#FFEDB8`) | 6.86 (`#C9BFA8` on `#3D3220`) |
+| `text.on-accent` | `accent.solid` | Primary button label | 4.5 | 11.46 (`#1A1814` on `#FFC83D`) | 11.46 (`#1A1814` on `#FFC83D`) |
+| `text.on-accent` | `accent.solid-hover` | Primary button label, hovered | 4.5 | 9.92 (`#1A1814` on `#F5B81F`) | 12.62 (`#1A1814` on `#FFD566`) |
+| `text.on-inverse` | `bg.inverse` | Toast and notice text | 4.5 | 15.60 (`#F5F0E6` on `#1A1814`) | 15.60 (`#1A1814` on `#F5F0E6`) |
 | `text.on-danger` | `status.danger.solid` | Destructive button label | 4.5 | 6.53 (`#FFFFFF` on `#B3261E`) | 8.24 (`#3B0D0A` on `#FF9A91`) |
-| `accent.text` | `bg.surface` | Link on a surface | 4.5 | 7.99 (`#3640BD` on `#FFFFFF`) | 8.44 (`#A9B1FF` on `#1A1C23`) |
-| `accent.text` | `bg.app` | Link on the window background | 4.5 | 7.41 (`#3640BD` on `#F6F6F9`) | 9.20 (`#A9B1FF` on `#121318`) |
-| `accent.text` | `bg.selected` | Link in a selected row | 4.5 | 6.35 (`#3640BD` on `#E1E4FA`) | 6.14 (`#A9B1FF` on `#2B3060`) |
+| `accent.text` | `bg.surface` | Link on a surface | 4.5 | 6.21 (`#7A5A14` on `#FFFCF6`) | 11.19 (`#FFC83D` on `#1E1A14`) |
+| `accent.text` | `bg.app` | Link on the window background | 4.5 | 5.60 (`#7A5A14` on `#F5F0E6`) | 12.07 (`#FFC83D` on `#15120E`) |
+| `accent.text` | `bg.selected` | Link in a selected row | 4.5 | 5.47 (`#7A5A14` on `#FFEDB8`) | 8.10 (`#FFC83D` on `#3D3220`) |
 | `status.success.text` | `status.success.bg` | Success banner and badge | 4.5 | 5.74 (`#176B3A` on `#E3F4EA`) | 8.35 (`#7ED9A0` on `#15301F`) |
-| `status.success.text` | `bg.surface` | “Granted” in a permission row | 4.5 | 6.56 (`#176B3A` on `#FFFFFF`) | 9.98 (`#7ED9A0` on `#1A1C23`) |
+| `status.success.text` | `bg.surface` | “Granted” in a permission row | 4.5 | 6.40 (`#176B3A` on `#FFFCF6`) | 10.15 (`#7ED9A0` on `#1E1A14`) |
 | `status.warning.text` | `status.warning.bg` | Warning banner and badge | 4.5 | 6.61 (`#7A4A00` on `#FCF0D6`) | 8.07 (`#F2C063` on `#3A2C0E`) |
-| `status.warning.text` | `bg.surface` | Warning text under a field | 4.5 | 7.48 (`#7A4A00` on `#FFFFFF`) | 10.12 (`#F2C063` on `#1A1C23`) |
+| `status.warning.text` | `bg.surface` | Warning text under a field | 4.5 | 7.30 (`#7A4A00` on `#FFFCF6`) | 10.30 (`#F2C063` on `#1E1A14`) |
 | `status.danger.text` | `status.danger.bg` | Error banner and badge | 4.5 | 5.54 (`#B3261E` on `#FCE8E6`) | 7.49 (`#FF9A91` on `#3F1A17`) |
-| `status.danger.text` | `bg.surface` | Error text under a field | 4.5 | 6.53 (`#B3261E` on `#FFFFFF`) | 8.33 (`#FF9A91` on `#1A1C23`) |
+| `status.danger.text` | `bg.surface` | Error text under a field | 4.5 | 6.38 (`#B3261E` on `#FFFCF6`) | 8.47 (`#FF9A91` on `#1E1A14`) |
 | `macro.insert.text` | `macro.insert.bg` | Chip: date, time, snippet | 4.5 | 8.19 (`#2C3599` on `#E4E6FB`) | 7.79 (`#C2C8FF` on `#2A2F5E`) |
 | `macro.ask.text` | `macro.ask.bg` | Chip: field, if, else, endif | 4.5 | 6.60 (`#0B5D54` on `#D9F2EE`) | 8.17 (`#8FE0D3` on `#123A36`) |
 | `macro.act.text` | `macro.act.bg` | Chip: key, wait, cursor | 4.5 | 6.98 (`#8F1D57` on `#FBE3EF`) | 7.53 (`#F7A8CE` on `#4A1D36`) |
 | `macro.read.text` | `macro.read.bg` | Chip: clipboard | 4.5 | 6.35 (`#7A4A00` on `#FBEBCB`) | 7.91 (`#F0C674` on `#40300F`) |
-| `border.control` | `bg.surface` | Input outline on a surface | 3.0 | 3.88 (`#7C8192` on `#FFFFFF`) | 4.09 (`#767C90` on `#1A1C23`) |
-| `border.control` | `bg.app` | Input outline on the window background | 3.0 | 3.59 (`#7C8192` on `#F6F6F9`) | 4.46 (`#767C90` on `#121318`) |
-| `border.control` | `bg.subtle` | Input outline inside a well | 3.0 | 3.34 (`#7C8192` on `#EDEEF3`) | 3.49 (`#767C90` on `#262933`) |
-| `border.focus` | `bg.surface` | Focus ring on a surface | 3.0 | 7.40 (`#3B45C4` on `#FFFFFF`) | 7.41 (`#9BA4FF` on `#1A1C23`) |
-| `border.focus` | `bg.app` | Focus ring on the window background | 3.0 | 6.86 (`#3B45C4` on `#F6F6F9`) | 8.08 (`#9BA4FF` on `#121318`) |
-| `border.focus` | `bg.selected` | Focus ring on a selected row | 3.0 | 5.88 (`#3B45C4` on `#E1E4FA`) | 5.39 (`#9BA4FF` on `#2B3060`) |
-| `accent.solid` | `bg.surface` | Checked switch, checkbox and radio | 3.0 | 7.40 (`#3B45C4` on `#FFFFFF`) | 7.41 (`#9BA4FF` on `#1A1C23`) |
-| `status.danger.solid` | `bg.surface` | Destructive button against its surface | 3.0 | 6.53 (`#B3261E` on `#FFFFFF`) | 8.33 (`#FF9A91` on `#1A1C23`) |
-| `tag.red` | `bg.surface` | Tag dot | 3.0 | 5.33 (`#C4372F` on `#FFFFFF`) | 7.45 (`#FF8A80` on `#1A1C23`) |
-| `tag.orange` | `bg.surface` | Tag dot | 3.0 | 4.59 (`#B85C00` on `#FFFFFF`) | 8.79 (`#FFA65C` on `#1A1C23`) |
-| `tag.yellow` | `bg.surface` | Tag dot | 3.0 | 4.59 (`#8F7200` on `#FFFFFF`) | 10.32 (`#E6C84F` on `#1A1C23`) |
-| `tag.green` | `bg.surface` | Tag dot | 3.0 | 4.96 (`#2B7F47` on `#FFFFFF`) | 9.16 (`#74D197` on `#1A1C23`) |
-| `tag.teal` | `bg.surface` | Tag dot | 3.0 | 4.98 (`#0F7C80` on `#FFFFFF`) | 9.25 (`#5CD0D3` on `#1A1C23`) |
-| `tag.blue` | `bg.surface` | Tag dot | 3.0 | 5.07 (`#2F6BD0` on `#FFFFFF`) | 8.14 (`#8AB4FF` on `#1A1C23`) |
-| `tag.purple` | `bg.surface` | Tag dot | 3.0 | 5.69 (`#7D4CC2` on `#FFFFFF`) | 7.99 (`#C3A1FF` on `#1A1C23`) |
-| `tag.grey` | `bg.surface` | Tag dot | 3.0 | 5.01 (`#6A6F7E` on `#FFFFFF`) | 7.59 (`#A8ADBD` on `#1A1C23`) |
+| `border.control` | `bg.surface` | Input outline on a surface | 3.0 | 4.03 (`#857C6A` on `#FFFCF6`) | 4.80 (`#8F8673` on `#1E1A14`) |
+| `border.control` | `bg.app` | Input outline on the window background | 3.0 | 3.63 (`#857C6A` on `#F5F0E6`) | 5.17 (`#8F8673` on `#15120E`) |
+| `border.control` | `bg.subtle` | Input outline inside a well | 3.0 | 3.38 (`#857C6A` on `#EFE8D8`) | 4.16 (`#8F8673` on `#2B261E`) |
+| `border.focus` | `bg.surface` | Focus ring on a surface | 3.0 | 17.31 (`#1A1814` on `#FFFCF6`) | 11.19 (`#FFC83D` on `#1E1A14`) |
+| `border.focus` | `bg.app` | Focus ring on the window background | 3.0 | 15.60 (`#1A1814` on `#F5F0E6`) | 12.07 (`#FFC83D` on `#15120E`) |
+| `border.focus` | `bg.selected` | Focus ring on a selected row | 3.0 | 15.24 (`#1A1814` on `#FFEDB8`) | 8.10 (`#FFC83D` on `#3D3220`) |
+| `control.checked` | `bg.surface` | Checked switch, checkbox and radio | 3.0 | 17.31 (`#1A1814` on `#FFFCF6`) | 11.19 (`#FFC83D` on `#1E1A14`) |
+| `control.checked` | `bg.app` | Checked switch on the window background | 3.0 | 15.60 (`#1A1814` on `#F5F0E6`) | 12.07 (`#FFC83D` on `#15120E`) |
+| `status.danger.solid` | `bg.surface` | Destructive button against its surface | 3.0 | 6.38 (`#B3261E` on `#FFFCF6`) | 8.47 (`#FF9A91` on `#1E1A14`) |
+| `tag.red` | `bg.surface` | Tag dot | 3.0 | 5.21 (`#C4372F` on `#FFFCF6`) | 7.58 (`#FF8A80` on `#1E1A14`) |
+| `tag.orange` | `bg.surface` | Tag dot | 3.0 | 4.48 (`#B85C00` on `#FFFCF6`) | 8.95 (`#FFA65C` on `#1E1A14`) |
+| `tag.yellow` | `bg.surface` | Tag dot | 3.0 | 4.48 (`#8F7200` on `#FFFCF6`) | 10.50 (`#E6C84F` on `#1E1A14`) |
+| `tag.green` | `bg.surface` | Tag dot | 3.0 | 4.84 (`#2B7F47` on `#FFFCF6`) | 9.32 (`#74D197` on `#1E1A14`) |
+| `tag.teal` | `bg.surface` | Tag dot | 3.0 | 4.86 (`#0F7C80` on `#FFFCF6`) | 9.41 (`#5CD0D3` on `#1E1A14`) |
+| `tag.blue` | `bg.surface` | Tag dot | 3.0 | 4.95 (`#2F6BD0` on `#FFFCF6`) | 8.28 (`#8AB4FF` on `#1E1A14`) |
+| `tag.purple` | `bg.surface` | Tag dot | 3.0 | 5.56 (`#7D4CC2` on `#FFFCF6`) | 8.13 (`#C3A1FF` on `#1E1A14`) |
+| `tag.grey` | `bg.surface` | Tag dot | 3.0 | 4.89 (`#6A6F7E` on `#FFFCF6`) | 7.73 (`#A8ADBD` on `#1E1A14`) |
 
 Not checked, on purpose: `text.disabled` (disabled controls are exempt), `border.subtle`
 (decorative; no information is lost without it) and the background of a chip against its

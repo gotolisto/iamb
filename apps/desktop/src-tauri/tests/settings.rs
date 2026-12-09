@@ -437,7 +437,10 @@ fn an_excluded_app_is_left_alone_and_the_log_says_so_without_the_text() {
         "the app is named: {app:?}"
     );
     assert!(at > 0);
-    assert_eq!(snippet, None, "no snippet is named while Iamb is held back");
+    assert_eq!(
+        snippet, None,
+        "no snippet is named while lambexpand is held back"
+    );
 
     let entries = settings::diagnostics(&bridge).expect("diagnostics");
     assert!(entries.iter().any(|d| d.code == "suspended_excluded_app"));

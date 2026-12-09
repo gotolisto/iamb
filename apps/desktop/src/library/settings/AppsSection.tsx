@@ -40,7 +40,7 @@ function Exclusions({ data, mac, offline }: SectionProps) {
   return (
     <Row
       label="Never expand in these apps"
-      help="Iamb does not store keys typed in these apps. Add password managers, remote desktops and terminals where you type passwords."
+      help="lambexpand does not store keys typed in these apps. Add password managers, remote desktops and terminals where you type passwords."
       message={messages.remove ?? null}
     >
       {(ids) => (
@@ -120,13 +120,13 @@ function Exclusions({ data, mac, offline }: SectionProps) {
 }
 
 const METHODS: { value: Method | "decide"; label: string }[] = [
-  { value: "decide", label: "Let Iamb decide" },
+  { value: "decide", label: "Let lambexpand decide" },
   { value: "keys", label: "Type it key by key" },
   { value: "paste", label: "Paste it" },
 ];
 
 const BREAKS: { value: LineBreak | "default"; label: string }[] = [
-  { value: "default", label: "Let Iamb decide" },
+  { value: "default", label: "Let lambexpand decide" },
   { value: "enter", label: "Enter" },
   { value: "shift+enter", label: "Shift+Enter" },
 ];
@@ -238,7 +238,7 @@ function Overrides({ data, mac, offline }: SectionProps) {
 
   const write = async (next: { text: string | null } | null) => {
     if (!next) {
-      set("ov", { kind: "error", text: "These settings were written by hand and Iamb cannot edit them here." });
+      set("ov", { kind: "error", text: "These settings were written by hand and lambexpand cannot edit them here." });
       return;
     }
     fail("ov", await data.save("injection_overrides", next.text));
@@ -248,7 +248,7 @@ function Overrides({ data, mac, offline }: SectionProps) {
     <Row
       label="If snippets come out wrong in an app"
       help="Only needed when an app gets the text wrong. The compatibility notes say which apps need it."
-      message={entries === null ? { kind: "warning", text: "These settings were written by hand and Iamb cannot edit them here." } : (messages.ov ?? null)}
+      message={entries === null ? { kind: "warning", text: "These settings were written by hand and lambexpand cannot edit them here." } : (messages.ov ?? null)}
     >
       {(ids) => (
         <div className="st-stack" role="group" aria-labelledby={ids.label}>
@@ -305,7 +305,7 @@ function Overrides({ data, mac, offline }: SectionProps) {
   );
 }
 
-/** Apps: where Iamb stays out, and how it types in the apps that need it (§4.7, ADR-0025). */
+/** Apps: where lambexpand stays out, and how it types in the apps that need it (§4.7, ADR-0025). */
 export function AppsSection(props: SectionProps) {
   return (
     <>

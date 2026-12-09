@@ -464,7 +464,7 @@ const TEMPLATE_ERRORS: Record<string, string> = {
   E_MISSING_ATTR:
     "This part is missing something: a fill-in field needs a name, a key press needs a key.",
   E_BAD_VALUE: "This part has a value that is not allowed.",
-  E_BAD_FORMAT: "Iamb does not know this date or time code. See the list of codes.",
+  E_BAD_FORMAT: "lambexpand does not know this date or time code. See the list of codes.",
   E_BAD_SHIFT:
     "The shift is not written correctly. Use a sign, a number and a unit, for example +3 days.",
   E_UNBALANCED_IF: "This optional part has a start but no end.",
@@ -478,7 +478,7 @@ const TEMPLATE_ERRORS: Record<string, string> = {
   E_FORM_TOO_LARGE: "This snippet asks for more than 100 values.",
   E_DATE_RANGE: "The shifted date falls outside the years 1 to 9999.",
   E_CURSOR_BEFORE_KEY:
-    "A key press comes after the cursor position. Move the cursor position to the end, or remove the key press: Iamb cannot know where the key leaves the cursor.",
+    "A key press comes after the cursor position. Move the cursor position to the end, or remove the key press: lambexpand cannot know where the key leaves the cursor.",
   E_WAIT_TOTAL: "The waits add up to more than 30 seconds.",
   E_OUTPUT_TOO_LARGE: "The text is longer than 100,000 characters.",
 };

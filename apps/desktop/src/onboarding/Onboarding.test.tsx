@@ -36,7 +36,7 @@ const told = (r: { testField: boolean[] }) => r.testField.filter((on, i) => i ==
 async function toTry(options: Parameters<typeof rig>[0] = {}) {
   const r = await toSnippet(options);
   const user = userEvent.setup();
-  await user.type(screen.getByLabelText("Iamb types"), SAMPLE_EMAIL);
+  await user.type(screen.getByLabelText("lambexpand types"), SAMPLE_EMAIL);
   await user.click(button(/Save and try it/));
   await onStep(/Try it here/);
   return r;
@@ -77,7 +77,7 @@ describe("Step 1: Welcome", () => {
   it("says the background service is not running and offers to start it again", async () => {
     const r = rig({ service: null });
     await renderOnboarding(r);
-    expect(await screen.findByText(/Iamb’s background service is not running\./)).toBeTruthy();
+    expect(await screen.findByText(/lambexpand’s background service is not running\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Get started/ })).toBeNull();
     const user = userEvent.setup();
     await user.click(button("Start it again"));
@@ -93,7 +93,7 @@ describe("Step 1: Welcome", () => {
     r.failRestart();
     await renderOnboarding(r);
     await userEvent.setup().click(await screen.findByRole("button", { name: "Start it again" }));
-    expect(await screen.findByText(/Quit Iamb from its menu and open it again\./)).toBeTruthy();
+    expect(await screen.findByText(/Quit lambexpand from its menu and open it again\./)).toBeTruthy();
   });
 });
 
@@ -102,16 +102,16 @@ describe("Step 2: Permissions (macOS)", () => {
     const r = rig({ mac: true });
     await renderOnboarding(r);
     await userEvent.setup().click(await screen.findByRole("button", { name: /Get started/ }));
-    await onStep(/Let Iamb see and type keys/);
+    await onStep(/Let lambexpand see and type keys/);
     return r;
   }
 
   it("lists both permissions, not granted, with Continue disabled", async () => {
     await toPermissions();
     expect(progress()).toContain("Step 2 of 5");
-    expect(screen.getByText(/macOS asks before any app may do this\. Turn on Iamb in two lists\. This window updates by itself\./)).toBeTruthy();
-    expect(screen.getByText("Lets Iamb notice when you type an abbreviation.")).toBeTruthy();
-    expect(screen.getByText("Lets Iamb type your snippet for you, and recognise password fields so it can stay out of them.")).toBeTruthy();
+    expect(screen.getByText(/macOS asks before any app may do this\. Turn on lambexpand in two lists\. This window updates by itself\./)).toBeTruthy();
+    expect(screen.getByText("Lets lambexpand notice when you type an abbreviation.")).toBeTruthy();
+    expect(screen.getByText("Lets lambexpand type your snippet for you, and recognise password fields so it can stay out of them.")).toBeTruthy();
     expect(screen.getAllByText("Not granted yet")).toHaveLength(2);
     expect(screen.getByText(/turn on the switch next to/)).toBeTruthy();
     expect((button("Continue") as HTMLButtonElement).disabled).toBe(true);
@@ -161,32 +161,32 @@ describe("Step 2: Permissions (macOS)", () => {
     const r = await toPermissions();
     r.setService({ listener: false });
     r.grantAll();
-    expect(await screen.findByText(/Iamb needs to restart its helper to use the new permissions\./)).toBeTruthy();
+    expect(await screen.findByText(/lambexpand needs to restart its helper to use the new permissions\./)).toBeTruthy();
     await userEvent.setup().click(button("Restart"));
     expect(r.restarts).toBe(1);
     r.setService({ listener: true });
     await waitFor(() => expect(screen.queryByText(/needs to restart its helper/)).toBeNull());
   });
 
-  it("skips to the first snippet and then says Iamb cannot expand yet", async () => {
+  it("skips to the first snippet and then says lambexpand cannot expand yet", async () => {
     const r = await toPermissions();
     const user = userEvent.setup();
     await user.click(button("Skip for now"));
     await onStep(/Make your first snippet/);
-    await user.type(screen.getByLabelText("Iamb types"), SAMPLE_EMAIL);
+    await user.type(screen.getByLabelText("lambexpand types"), SAMPLE_EMAIL);
     await user.click(button(/Save and try it/));
-    await onStep(/Iamb cannot expand yet/);
+    await onStep(/lambexpand cannot expand yet/);
     expect(screen.queryByLabelText("Test field")).toBeNull();
     // Nothing is declared to the service while nothing can expand.
     expect(r.testField).toEqual([]);
     await user.click(button("Fix permissions"));
-    await onStep(/Let Iamb see and type keys/);
+    await onStep(/Let lambexpand see and type keys/);
   });
 
   it("shows the permissions step alone, with Done, when opened from Fix permissions", async () => {
     const r = rig({ mac: true, mode: "fix" });
     await renderOnboarding(r);
-    expect(heading()).toMatch(/Let Iamb see and type keys/);
+    expect(heading()).toMatch(/Let lambexpand see and type keys/);
     expect(progress()).toBe("");
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Skip for now" })).toBeNull();
@@ -208,7 +208,7 @@ describe("Step 3: First snippet", () => {
   it("prefills the abbreviation, puts the keyboard in the text and shows the tip", async () => {
     await toSnippet();
     expect((screen.getByLabelText("When I type") as HTMLInputElement).value).toBe(";em");
-    const types = screen.getByLabelText("Iamb types") as HTMLInputElement;
+    const types = screen.getByLabelText("lambexpand types") as HTMLInputElement;
     expect(types.value).toBe("");
     expect(types.placeholder).toBe("your email address");
     expect(document.activeElement).toBe(types);
@@ -219,7 +219,7 @@ describe("Step 3: First snippet", () => {
   it("saves a plain snippet with the trigger a space, case exact and word start on, with Enter", async () => {
     const r = await toSnippet();
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Iamb types"), `${SAMPLE_EMAIL}{Enter}`);
+    await user.type(screen.getByLabelText("lambexpand types"), `${SAMPLE_EMAIL}{Enter}`);
     await onStep(/Try it here/);
     const saved = r.library.byAbbreviation(";em");
     expect(saved).toMatchObject({
@@ -246,20 +246,20 @@ describe("Step 3: First snippet", () => {
     const abbr = screen.getByLabelText("When I type");
     await user.clear(abbr);
     await user.type(abbr, ";e m");
-    await user.type(screen.getByLabelText("Iamb types"), "text");
+    await user.type(screen.getByLabelText("lambexpand types"), "text");
     await user.click(button(/Save and try it/));
     expect((await screen.findByRole("alert")).textContent).toBe("An abbreviation cannot contain spaces.");
     expect(abbr.getAttribute("aria-invalid")).toBe("true");
 
     await user.clear(abbr);
     await user.type(abbr, ";em");
-    await user.clear(screen.getByLabelText("Iamb types"));
+    await user.clear(screen.getByLabelText("lambexpand types"));
     await user.click(button(/Save and try it/));
-    expect((await screen.findByRole("alert")).textContent).toBe("Type the text Iamb should type for you.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Type the text lambexpand should type for you.");
     expect(r.library.calls).not.toContain("saveSnippet");
 
     // Another snippet holds the abbreviation (possible after an import).
-    await user.type(screen.getByLabelText("Iamb types"), "text");
+    await user.type(screen.getByLabelText("lambexpand types"), "text");
     await r.library.api.saveSnippet({
       folderId: r.library.firstFolder.id,
       abbreviation: ";em",
@@ -301,7 +301,7 @@ describe("Step 4: Try it", () => {
     const r = await toTry();
     expect(told(r)).toEqual([true]);
     expect(screen.getByText(/and then a/).textContent).toBe("Type ;em and then a space.");
-    expect(screen.getByText(/Iamb expands when you finish the word with a space or with punctuation such as/)).toBeTruthy();
+    expect(screen.getByText(/lambexpand expands when you finish the word with a space or with punctuation such as/)).toBeTruthy();
     expect(screen.getByText(/Enter and Tab do not expand a snippet\./)).toBeTruthy();
     expect(document.activeElement).toBe(field());
     expect(field().rows).toBe(3);
@@ -312,7 +312,7 @@ describe("Step 4: Try it", () => {
 
   it("declares the field when it has the keyboard, not when the step mounts", async () => {
     const r = await toTry();
-    // The field has the focus on entering, so it is declared; another window of Iamb that
+    // The field has the focus on entering, so it is declared; another window of lambexpand that
     // held the keyboard at the time of the mount would have been declared before.
     expect(r.testField.length).toBeGreaterThan(0);
     const before = r.testField.length;
@@ -342,7 +342,7 @@ describe("Step 4: Try it", () => {
     const r = rig();
     const { unmount } = await renderOnboarding(r);
     await userEvent.setup().click(await screen.findByRole("button", { name: /Get started/ }));
-    await userEvent.setup().type(await screen.findByLabelText("Iamb types"), SAMPLE_EMAIL);
+    await userEvent.setup().type(await screen.findByLabelText("lambexpand types"), SAMPLE_EMAIL);
     await userEvent.setup().click(button(/Save and try it/));
     await onStep(/Try it here/);
     unmount();
@@ -356,7 +356,7 @@ describe("Step 4: Try it", () => {
     await onStep(/That is all there is to it/);
     expect(screen.getByText("It works the same way in your mail, your browser and everywhere else you type.")).toBeTruthy();
     const status = screen.getAllByRole("status").find((s) => /replaced/.test(s.textContent ?? ""));
-    expect(status?.textContent).toBe("Iamb replaced ;em with your snippet.");
+    expect(status?.textContent).toBe("lambexpand replaced ;em with your snippet.");
     const next = button(/Continue/);
     await waitFor(() => expect(document.activeElement).toBe(next));
     // Try again empties the field and waits again; Continue goes on to the last step.
@@ -366,7 +366,7 @@ describe("Step 4: Try it", () => {
     personTypes(";em ");
     serviceTypes(`${SAMPLE_EMAIL} `);
     await userEvent.setup().click(await screen.findByRole("button", { name: /Continue/ }));
-    await onStep(/Iamb is running/);
+    await onStep(/lambexpand is running/);
     expect(r.testField.at(-1)).toBe(false);
   });
 
@@ -375,7 +375,7 @@ describe("Step 4: Try it", () => {
     personTypes(";em");
     fireEvent.keyDown(field(), { key: "Enter" });
     const banner = await screen.findByText(/Enter does not expand a snippet\./);
-    expect(banner.closest(".ob-banner")?.textContent).toContain("Apps act on Enter at once (they send the message or move on) before Iamb could type.");
+    expect(banner.closest(".ob-banner")?.textContent).toContain("Apps act on Enter at once (they send the message or move on) before lambexpand could type.");
     await userEvent.setup().click(button("Expand without a space"));
     await waitFor(() => expect(r.library.byAbbreviation(";em")?.trigger).toBe("immediate"));
     expect(r.library.byAbbreviation(";em")?.wordStart).toBe(false);
@@ -417,8 +417,8 @@ describe("Step 4: Try it", () => {
 
     it("blames the keyboard first, in the words of the system", async () => {
       const mac = await typedWithNothing({ mac: true, permissions: { accessibility: "granted", inputMonitoring: "granted" }, service: { listener: false } });
-      expect(await screen.findByText("Iamb is not seeing the keyboard.")).toBeTruthy();
-      expect(screen.getByText(/macOS sometimes needs Iamb’s helper to restart after a permission changes\./)).toBeTruthy();
+      expect(await screen.findByText("lambexpand is not seeing the keyboard.")).toBeTruthy();
+      expect(screen.getByText(/macOS sometimes needs lambexpand’s helper to restart after a permission changes\./)).toBeTruthy();
       const restart = screen.getByRole("button", { name: "Restart the helper" });
       await waitFor(() => expect(document.activeElement).toBe(restart));
       await userEvent.setup().click(restart);
@@ -438,15 +438,15 @@ describe("Step 4: Try it", () => {
       const r = await typedWithNothing({ service: { listener: false } });
       r.failRestart();
       await userEvent.setup().click(await screen.findByRole("button", { name: "Start it again" }));
-      expect(await screen.findByText(/Quit Iamb from its menu and open it again\./)).toBeTruthy();
+      expect(await screen.findByText(/Quit lambexpand from its menu and open it again\./)).toBeTruthy();
     });
 
-    it("then says Iamb is paused and resumes it", async () => {
+    it("then says lambexpand is paused and resumes it", async () => {
       const r = await typedWithNothing({ service: { paused: true } });
-      expect(await screen.findByText("Iamb is paused.")).toBeTruthy();
+      expect(await screen.findByText("lambexpand is paused.")).toBeTruthy();
       await userEvent.setup().click(screen.getByRole("button", { name: "Resume" }));
       expect(r.resumed).toBe(1);
-      await waitFor(() => expect(screen.queryByText("Iamb is paused.")).toBeNull());
+      await waitFor(() => expect(screen.queryByText("lambexpand is paused.")).toBeNull());
     });
 
     it("then says a permission was turned off and goes to the permissions step", async () => {
@@ -454,14 +454,14 @@ describe("Step 4: Try it", () => {
       await renderOnboarding(r);
       const user = userEvent.setup();
       await user.click(await screen.findByRole("button", { name: /Get started/ }));
-      await user.type(await screen.findByLabelText("Iamb types"), SAMPLE_EMAIL);
+      await user.type(await screen.findByLabelText("lambexpand types"), SAMPLE_EMAIL);
       await user.click(button(/Save and try it/));
       await onStep(/Try it here/);
       r.setPermissions({ accessibility: "denied", inputMonitoring: "granted" });
       personTypes(";em ");
       expect(await screen.findByText("A permission was turned off.")).toBeTruthy();
       await user.click(screen.getByRole("button", { name: "Fix" }));
-      await onStep(/Let Iamb see and type keys/);
+      await onStep(/Let lambexpand see and type keys/);
     });
 
     it("then says the keyboard is composing text when an input method is on, with no button", async () => {
@@ -486,7 +486,7 @@ describe("Step 4: Try it", () => {
       await user.click(button("It does not work"));
       expect(await screen.findByText("Something else is in the way.")).toBeTruthy();
       await user.click(button("Skip this step"));
-      await onStep(/Iamb is running/);
+      await onStep(/lambexpand is running/);
     });
 
     it("clears the banner when the person keeps typing", async () => {
@@ -510,7 +510,7 @@ describe("Step 4: Try it", () => {
       await renderOnboarding(r);
       const user = userEvent.setup();
       await user.click(await screen.findByRole("button", { name: /Get started/ }));
-      await user.type(await screen.findByLabelText("Iamb types"), SAMPLE_EMAIL);
+      await user.type(await screen.findByLabelText("lambexpand types"), SAMPLE_EMAIL);
       await user.click(button(/Save and try it/));
       expect(await screen.findByText("Something else is in the way.")).toBeTruthy();
     });
@@ -522,20 +522,20 @@ describe("Step 5: Done", () => {
     const r = await toTry(options);
     await userEvent.setup().click(button("It does not work"));
     await userEvent.setup().click(await screen.findByRole("button", { name: "Skip this step" }));
-    await onStep(/Iamb is running/);
+    await onStep(/lambexpand is running/);
     return r;
   }
 
-  it("finishes onboarding, sets the login item and says where Iamb lives (Windows)", async () => {
+  it("finishes onboarding, sets the login item and says where lambexpand lives (Windows)", async () => {
     const r = await toDone();
     await waitFor(() => expect(r.finished).toBe(1));
     expect(r.logins).toEqual([true]);
     expect(r.testField.at(-1)).toBe(false);
     expect(screen.getByText(/It lives in the notification area, at the bottom right of your screen\. Close this window whenever you like: it keeps working\./)).toBeTruthy();
-    expect(screen.getByText("Pause Iamb from its tray icon.")).toBeTruthy();
+    expect(screen.getByText("Pause lambexpand from its tray icon.")).toBeTruthy();
     expect(screen.getByText(/Forgot an abbreviation\? Press/)).toBeTruthy();
     expect(screen.getByRole("img", { name: /Control, Shift, Space|Ctrl/ })).toBeTruthy();
-    expect((screen.getByRole("checkbox", { name: "Start Iamb when I log in" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: "Start lambexpand when I log in" }) as HTMLInputElement).checked).toBe(true);
     const open = button(/Open my library/);
     await waitFor(() => expect(document.activeElement).toBe(open));
     expect(progress()).toContain("Step 4 of 4");
@@ -546,13 +546,13 @@ describe("Step 5: Done", () => {
     await renderOnboarding(r);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /Get started/ }));
-    await user.type(await screen.findByLabelText("Iamb types"), SAMPLE_EMAIL);
+    await user.type(await screen.findByLabelText("lambexpand types"), SAMPLE_EMAIL);
     await user.click(button(/Save and try it/));
     await user.click(await screen.findByRole("button", { name: "It does not work" }));
     await user.click(await screen.findByRole("button", { name: "Skip this step" }));
-    await onStep(/Iamb is running/);
+    await onStep(/lambexpand is running/);
     expect(screen.getByText(/It lives in the menu bar, at the top right of your screen\./)).toBeTruthy();
-    expect(screen.getByText("Pause Iamb from its menu-bar icon.")).toBeTruthy();
+    expect(screen.getByText("Pause lambexpand from its menu-bar icon.")).toBeTruthy();
     expect(document.querySelector("b [role='img']")?.textContent).toBe("⌃⇧Space");
   });
 
@@ -563,7 +563,7 @@ describe("Step 5: Done", () => {
     expect(r.selections).toEqual([r.library.byAbbreviation(";em")?.id]);
   });
 
-  it("closes with the button and with Esc, leaving Iamb running", async () => {
+  it("closes with the button and with Esc, leaving lambexpand running", async () => {
     const r = await toDone();
     const user = userEvent.setup();
     await user.click(button("Close"));
@@ -576,13 +576,13 @@ describe("Step 5: Done", () => {
   it("turns the login item off and on with the checkbox, and says when the system refuses", async () => {
     const r = await toDone();
     const user = userEvent.setup();
-    const box = screen.getByRole("checkbox", { name: "Start Iamb when I log in" }) as HTMLInputElement;
+    const box = screen.getByRole("checkbox", { name: "Start lambexpand when I log in" }) as HTMLInputElement;
     await user.click(box);
     await waitFor(() => expect(r.logins).toEqual([true, false]));
     expect(box.checked).toBe(false);
     r.failLogin();
     await user.click(box);
-    expect(await screen.findByText(/Iamb could not change this\./)).toBeTruthy();
+    expect(await screen.findByText(/lambexpand could not change this\./)).toBeTruthy();
   });
 
   it("asks for another shortcut when the system refused the default one", async () => {

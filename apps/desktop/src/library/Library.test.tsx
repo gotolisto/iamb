@@ -20,16 +20,16 @@ const listbox = () => screen.getByRole("listbox", { name: "All snippets" });
 const rowNames = () => within(listbox()).getAllByRole("option").map((o) => o.getAttribute("aria-label") ?? "");
 
 describe("the library window", () => {
-  it("says in its status line that Iamb is paused, and when the pause is from before", async () => {
+  it("says in its status line that lambexpand is paused, and when the pause is from before", async () => {
     const line = () => document.querySelector(".status-line")?.textContent;
     const first = await renderLibrary(base());
-    expect(line()).toBe("Iamb is on");
+    expect(line()).toBe("lambexpand is on");
     first.unmount();
     const second = await renderLibrary(base(), { paused: true });
-    expect(line()).toBe("Iamb is paused");
+    expect(line()).toBe("lambexpand is paused");
     second.unmount();
     await renderLibrary(base(), { paused: true, pausedKept: true });
-    expect(line()).toBe("Iamb is still paused");
+    expect(line()).toBe("lambexpand is still paused");
   });
 
   it("shows the folders, tags and snippets the service holds", async () => {
@@ -189,7 +189,7 @@ describe("the library window", () => {
     await user.keyboard("{Delete}");
     expect(
       await screen.findByText(
-        "Deleted 2 snippets. “Late delivery” could not be deleted: Iamb is busy. Try again in a moment.",
+        "Deleted 2 snippets. “Late delivery” could not be deleted: lambexpand is busy. Try again in a moment.",
       ),
     ).toBeTruthy();
     expect([...fake.live.values()].map((s) => s.abbreviation)).toEqual([";rlate"]);
@@ -287,9 +287,9 @@ describe("the library window", () => {
   it("keeps the list read-only with a banner while the service is not running", async () => {
     const fake = base();
     await renderLibrary(fake, { connection: "disconnected" });
-    expect(screen.getByRole("alert").textContent).toContain("Iamb is not running. Its background service stopped, so nothing can be saved or expanded.");
+    expect(screen.getByRole("alert").textContent).toContain("lambexpand is not running. Its background service stopped, so nothing can be saved or expanded.");
     expect((screen.getByRole("button", { name: /^New (Ctrl\+N|⌘N)$/ }) as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.getByRole("button", { name: /Iamb is not running/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /lambexpand is not running/ })).toBeTruthy();
   });
 
   it("follows what changes elsewhere", async () => {
@@ -328,7 +328,7 @@ describe("the library window", () => {
     expect(screen.getByRole("heading", { name: "Why didn’t it expand?" })).toBeTruthy();
     await user.keyboard("{Control>},{/Control}");
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
-    expect(document.title).toBe("Iamb – Settings");
+    expect(document.title).toBe("lambexpand – Settings");
   });
 
   it("counts a snippet that will not expand in Library health", async () => {

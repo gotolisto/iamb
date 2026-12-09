@@ -149,7 +149,7 @@ export function Onboarding({ env }: { env: OnboardingEnv }) {
   const spoken = progress ? `${progress}. ` : "";
 
   useEffect(() => {
-    document.title = "Welcome to Iamb";
+    document.title = "Welcome to lambexpand";
   }, []);
 
   const heading = (

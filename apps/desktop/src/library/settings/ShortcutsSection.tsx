@@ -24,7 +24,7 @@ const SHORTCUTS = [
   {
     key: "pause_hotkey",
     label: "Pause or resume",
-    help: "Turns expansion off or on everywhere, as the menu's Pause Iamb does. Not set at first.",
+    help: "Turns expansion off or on everywhere, as the menu's Pause lambexpand does. Not set at first.",
     fallback: null,
   },
 ] as const;
@@ -62,7 +62,7 @@ function ShortcutRow({
         failure.kind === "conflict"
           ? "Another app already uses this shortcut"
           : failure.kind === "invalid"
-            ? "Iamb cannot use that shortcut. Try another one."
+            ? "lambexpand cannot use that shortcut. Try another one."
             : failure.text,
       );
     });

@@ -62,7 +62,7 @@ export function WelcomeStep(props: {
       <div className="ob-stack">
         {heading}
         <p className="ob-lead">
-          Save the text you type again and again as a snippet. Type its abbreviation in any app and Iamb replaces it.
+          Save the text you type again and again as a snippet. Type its abbreviation in any app and lambexpand replaces it.
         </p>
       </div>
       <div className="ob-demo" role="img" aria-label="Example: typing ;em gives ines@brindlewood.example">
@@ -76,7 +76,7 @@ export function WelcomeStep(props: {
           <div>
             <b>What you type stays on this computer</b>
             <span>
-              Iamb holds your last few keys in memory to spot an abbreviation, then forgets them. It never saves or
+              lambexpand holds your last few keys in memory to spot an abbreviation, then forgets them. It never saves or
               sends what you type.
             </span>
           </div>
@@ -93,8 +93,8 @@ export function WelcomeStep(props: {
         <div className="ob-banner bad" role="alert">
           <Icon name="warn" />
           <span className="ob-txt">
-            Iamb’s background service is not running.
-            {restartError ? " Iamb could not start it from here. Quit Iamb from its menu and open it again." : ""}
+            lambexpand’s background service is not running.
+            {restartError ? " lambexpand could not start it from here. Quit lambexpand from its menu and open it again." : ""}
           </span>
         </div>
       ) : null}
@@ -174,7 +174,7 @@ export function PermissionsStep(props: {
         <p className="ob-lead">
           {granted
             ? "Both are on. You can change them at any time in System Settings."
-            : "macOS asks before any app may do this. Turn on Iamb in two lists. This window updates by itself."}
+            : "macOS asks before any app may do this. Turn on lambexpand in two lists. This window updates by itself."}
         </p>
       </div>
       <div className="ob-stack">
@@ -216,15 +216,15 @@ export function PermissionsStep(props: {
       </div>
       {granted ? null : (
         <p className="ob-help">
-          In System Settings, turn on the switch next to <b>Iamb</b>. macOS may ask for your password or fingerprint.
+          In System Settings, turn on the switch next to <b>lambexpand</b>. macOS may ask for your password or fingerprint.
         </p>
       )}
       {stuck ? (
         <div className="ob-banner bad" role="alert">
           <Icon name="warn" />
           <span className="ob-txt">
-            Iamb needs to restart its helper to use the new permissions.
-            {restartError ? " Iamb could not restart it from here. Quit Iamb from its menu and open it again." : ""}
+            lambexpand needs to restart its helper to use the new permissions.
+            {restartError ? " lambexpand could not restart it from here. Quit lambexpand from its menu and open it again." : ""}
           </span>
           <button type="button" className="ob-btn" onClick={onRestart}>
             Restart
@@ -319,7 +319,7 @@ export function SnippetStep(props: {
           <Icon name="right" />
         </span>
         <div className="ob-field">
-          <label htmlFor="ob-content">Iamb types</label>
+          <label htmlFor="ob-content">lambexpand types</label>
           <input
             id="ob-content"
             className="ob-input"
@@ -420,7 +420,7 @@ export function TryStep(props: {
   }, [api]);
 
   // The service takes the window that has the keyboard as the field, so the field is declared
-  // when it has the keyboard (its focus), not when the step mounts, when another Iamb window
+  // when it has the keyboard (its focus), not when the step mounts, when another lambexpand window
   // may hold it; and again every poll while it has the focus, so that a service that restarted
   // (it forgets the field) takes it back without the person doing anything.
   const focused = useRef(false);
@@ -515,7 +515,7 @@ export function TryStep(props: {
       try {
         await api.restartHelper();
       } catch {
-        setProblem("Iamb could not restart its helper from here. Quit Iamb from its menu and open it again.");
+        setProblem("lambexpand could not restart its helper from here. Quit lambexpand from its menu and open it again.");
         return;
       }
       for (let i = 0; i < REDECLARE_TRIES && alive.current; i += 1) {
@@ -539,7 +539,7 @@ export function TryStep(props: {
       <section className="ob-step">
         <div className="ob-stack">
           {heading}
-          <p className="ob-lead">Turn on both permissions and Iamb can expand your snippet. Until then it cannot type for you.</p>
+          <p className="ob-lead">Turn on both permissions and lambexpand can expand your snippet. Until then it cannot type for you.</p>
         </div>
         <div className="ob-actions">
           <button type="button" className="ob-btn ghost" onClick={onBack}>
@@ -607,7 +607,7 @@ export function TryStep(props: {
         />
         {worked ? null : (
           <p className="ob-help" id="ob-test-help">
-            Iamb expands when you finish the word with a space or with punctuation such as <Code>.</Code> <Code>,</Code>{" "}
+            lambexpand expands when you finish the word with a space or with punctuation such as <Code>.</Code> <Code>,</Code>{" "}
             <Code>?</Code> <Code>!</Code> Enter and Tab do not expand a snippet.
           </p>
         )}
@@ -616,7 +616,7 @@ export function TryStep(props: {
         <div className="ob-banner ok" role="status">
           <Icon name="check" />
           <span className="ob-txt">
-            Iamb replaced <b>{abbreviation}</b> with your snippet.
+            lambexpand replaced <b>{abbreviation}</b> with your snippet.
           </span>
         </div>
       ) : (
@@ -707,7 +707,7 @@ export function DoneStep(props: { heading: ReactNode; env: OnboardingEnv; snippe
   const [listening, setListening] = useState(false);
 
   // Reaching this step is the end: the test field goes, the shortcut and `ui.onboarding_done` are
-  // stored, and Iamb starts at login (the checkbox below undoes it).
+  // stored, and lambexpand starts at login (the checkbox below undoes it).
   useEffect(() => {
     let live = true;
     void api.finish().then(
@@ -766,7 +766,7 @@ export function DoneStep(props: { heading: ReactNode; env: OnboardingEnv; snippe
           setChordProblem(
             isCommandError(err) && err.code === "conflict"
               ? "Another app already uses this shortcut."
-              : "Iamb could not use that shortcut. Try another.",
+              : "lambexpand could not use that shortcut. Try another.",
           ),
       );
     } else if (result.kind === "refused") {
@@ -828,20 +828,20 @@ export function DoneStep(props: { heading: ReactNode; env: OnboardingEnv; snippe
           <Icon name="pause" />
           <div>
             <b>Need it quiet for a while?</b>
-            <span>Pause Iamb from its {iconName(mac)}.</span>
+            <span>Pause lambexpand from its {iconName(mac)}.</span>
           </div>
         </li>
       </ul>
       <label className="ob-check">
         <input type="checkbox" checked={startAtLogin} onChange={(e) => void toggleLogin(e.target.checked)} />
-        <span>Start Iamb when I log in</span>
+        <span>Start lambexpand when I log in</span>
       </label>
       {login === "requires_approval" && startAtLogin ? (
         <p className="ob-help">macOS asks you to approve this once, in System Settings, under Login Items.</p>
       ) : null}
       {loginProblem ? (
         <p className="ob-problem" role="alert">
-          Iamb could not change this. It is not a problem: you can start it from the {mac ? "Applications folder" : "Start menu"}.
+          lambexpand could not change this. It is not a problem: you can start it from the {mac ? "Applications folder" : "Start menu"}.
         </p>
       ) : null}
       {problem ? (

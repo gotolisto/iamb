@@ -73,7 +73,7 @@ export const DEFAULT_TIME_FORMAT = "%H:%M";
 // `%-m` and the like before `%m`: the longest code wins.
 const CODES = ["%-m", "%-d", "%-H", "%-I", "%Y", "%y", "%m", "%d", "%B", "%b", "%A", "%a", "%H", "%I", "%M", "%S", "%p", "%j", "%%"];
 
-/** The first code of `format` that Iamb does not know (`%Q`, or a lone `%`), else null. */
+/** The first code of `format` that lambexpand does not know (`%Q`, or a lone `%`), else null. */
 export function unknownFormatCode(format: string): string | null {
   let i = 0;
   while (i < format.length) {
@@ -202,7 +202,7 @@ export type RefusedReason =
   | "types"
   /**
    * Windows: Ctrl+Alt (with or without Shift) and a letter or digit. It is AltGr on many
-   * keyboards, so Iamb refuses it on every keyboard, also on one without AltGr.
+   * keyboards, so lambexpand refuses it on every keyboard, also on one without AltGr.
    */
   | "ctrl_alt";
 
@@ -284,7 +284,7 @@ export function refusedText(reason: RefusedReason, mac: boolean): string {
         ? "That shortcut types a character. Add Control or Command"
         : "That shortcut types a character on some keyboards. Use Ctrl+Shift, or add the Windows key";
     case "ctrl_alt":
-      return "Iamb does not take Ctrl+Alt with a letter or digit on any keyboard, because it is AltGr on many and types a character. Use Ctrl+Shift, or add the Windows key";
+      return "lambexpand does not take Ctrl+Alt with a letter or digit on any keyboard, because it is AltGr on many and types a character. Use Ctrl+Shift, or add the Windows key";
   }
 }
 
@@ -347,7 +347,7 @@ export type LineBreak = "enter" | "shift+enter";
 export interface AppOverride {
   /** The application id as written in the document. */
   app: string;
-  /** Absent: "Let Iamb decide". */
+  /** Absent: "Let lambexpand decide". */
   method: Method | null;
   lineBreak: LineBreak | null;
   keyDelayMs: number | null;

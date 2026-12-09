@@ -257,7 +257,7 @@ pub fn own_focused_window(focus: &dyn FocusInspector, own_pid: u32) -> Res<Focus
     } else {
         Err(CommandError::new(
             "not_permitted",
-            "only Iamb's own window can be the test field",
+            "only lambexpand's own window can be the test field",
         ))
     }
 }
@@ -519,7 +519,7 @@ impl Supervisor for LaunchSupervisor {
         let Some(launch) = &self.launch else {
             return Err(CommandError::new(
                 "unavailable",
-                "Iamb cannot find its background service; reinstalling Iamb puts it back",
+                "lambexpand cannot find its background service; reinstalling lambexpand puts it back",
             ));
         };
         let run = self.root.join("run");
@@ -548,7 +548,7 @@ impl Supervisor for LaunchSupervisor {
         let Some(launch) = &self.launch else {
             return Err(CommandError::new(
                 "unavailable",
-                "Iamb cannot find its background service; reinstalling Iamb puts it back",
+                "lambexpand cannot find its background service; reinstalling lambexpand puts it back",
             ));
         };
         let (program, args) = launch_command(launch, &self.root);

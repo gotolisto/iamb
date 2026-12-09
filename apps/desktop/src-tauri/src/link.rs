@@ -39,9 +39,11 @@ pub enum Refused {
 impl From<Refused> for CommandError {
     fn from(r: Refused) -> Self {
         let why = match r {
-            Refused::Malformed => "that is not an address Iamb can open",
-            Refused::Scheme => "Iamb opens only web and email links",
-            Refused::Credentials => "Iamb does not open addresses with a user name or password",
+            Refused::Malformed => "that is not an address lambexpand can open",
+            Refused::Scheme => "lambexpand opens only web and email links",
+            Refused::Credentials => {
+                "lambexpand does not open addresses with a user name or password"
+            }
             Refused::NoHost => "that web address has no host",
         };
         Self::new("link_refused", why)
@@ -102,7 +104,7 @@ pub fn open(address: &str) -> Result<(), CommandError> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| CommandError::new("unavailable", "Iamb could not open the link"))?;
+        .map_err(|_| CommandError::new("unavailable", "lambexpand could not open the link"))?;
     // Reaped on a thread of its own: a handler may stay open as long as the browser does.
     std::thread::spawn(move || {
         let _ = child.wait();

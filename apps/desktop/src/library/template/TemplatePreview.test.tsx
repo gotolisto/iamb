@@ -112,11 +112,11 @@ describe("the preview", () => {
     );
   });
 
-  it("says so when Iamb is not running", async () => {
+  it("says so when lambexpand is not running", async () => {
     const s = service(() => Promise.reject({ code: "disconnected", message: "no service" }));
     render(<TemplatePreview source="x" service={s} />);
     await advance(150);
-    expect(screen.getByLabelText("Preview").textContent).toContain("Preview unavailable Iamb is not running.");
+    expect(screen.getByLabelText("Preview").textContent).toContain("Preview unavailable lambexpand is not running.");
   });
 
   it("never reads the clipboard", async () => {

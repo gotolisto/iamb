@@ -221,7 +221,7 @@ async function walkLibrary(browser, mode) {
   const { context, page, errors } = await open(browser, mode, { window: "library", snippets: SEED });
   const w = new Walk(page, mode);
   await page.waitForSelector('[role="listbox"] [role="option"]');
-  await w.until("start", "the window's title", () => document.title.startsWith("Iamb"));
+  await w.until("start", "the window's title", () => document.title.startsWith("lambexpand"));
 
   // 1. The panes, by the keyboard map (§5.2).
   await w.key("Control+2");

@@ -215,7 +215,7 @@ describe("why didn’t it expand", () => {
     await expectAccessible("diagnostics: entries");
     cleanup();
     render(<Diagnostics env={settingsRig().env} onOpenSnippet={() => {}} onOpenSettings={() => {}} />);
-    await screen.findByText("Nothing has been held back since Iamb started.");
+    await screen.findByText("Nothing has been held back since lambexpand started.");
     await expectAccessible("diagnostics: empty");
   });
 });
@@ -392,7 +392,7 @@ describe("onboarding", () => {
   it("step 2: permissions (macOS)", async () => {
     await renderOnboarding(onboardingRig({ mac: true, permissions: NOTHING_GRANTED }));
     await userEvent.setup().click(await screen.findByRole("button", { name: /Get started/ }));
-    await onStep(/Let Iamb see and type keys/);
+    await onStep(/Let lambexpand see and type keys/);
     await expectAccessible("onboarding: permissions");
   });
 
@@ -403,7 +403,7 @@ describe("onboarding", () => {
     await user.click(await screen.findByRole("button", { name: /Get started/ }));
     await onStep(/Make your first snippet/);
     await expectAccessible("onboarding: first snippet");
-    await user.type(screen.getByLabelText("Iamb types"), SAMPLE_EMAIL);
+    await user.type(screen.getByLabelText("lambexpand types"), SAMPLE_EMAIL);
     await user.click(screen.getByRole("button", { name: /Save and try it/ }));
     await onStep(/Try it here/);
     await expectAccessible("onboarding: try it");
@@ -412,7 +412,7 @@ describe("onboarding", () => {
     await onStep(/That is all there is to it/);
     await expectAccessible("onboarding: try it, it worked");
     await user.click(await screen.findByRole("button", { name: /Continue/ }));
-    await onStep(/Iamb is running/);
+    await onStep(/lambexpand is running/);
     await expectAccessible("onboarding: done");
   });
 });

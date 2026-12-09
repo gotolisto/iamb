@@ -166,7 +166,7 @@ function useMacroPreview(service: TemplateService, macro: Macro): { text: string
           else setResult({ text: p.parts.map((x) => (x.part === "text" ? x.text : "")).join(""), error: null });
         },
         (e: unknown) => {
-          if (live) setResult({ text: null, error: failureCode(e) === "disconnected" ? "Iamb is not running." : null });
+          if (live) setResult({ text: null, error: failureCode(e) === "disconnected" ? "lambexpand is not running." : null });
         },
       );
     }, 150);

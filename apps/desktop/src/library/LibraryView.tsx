@@ -40,7 +40,7 @@ const guardClose: LibraryEnv["guardClose"] = (blocked, onBlocked) => {
   };
 };
 
-/** The tray's "Quit Iamb" while this window is open (src-tauri/src/app/tray.rs). */
+/** The tray's "Quit lambexpand" while this window is open (src-tauri/src/app/tray.rs). */
 const QUIT_EVENT = "iamb:quit-requested";
 
 const onQuitRequested: LibraryEnv["onQuitRequested"] = (handler) => {

@@ -172,10 +172,10 @@ export function TypingSection({ data, mac, offline }: SectionProps) {
         >
           <p>
               {ask === "Enter"
-                ? "Apps act on Enter before Iamb can type: a chat sends the message, a dialog closes, a form moves on."
-                : "Apps act on Tab before Iamb can type: Tab moves to the next field of a form."}{" "}
-              With this on, a snippet can be typed into whatever has the focus afterwards, and Iamb deletes characters there
-              first. Turn it on only if you use Iamb in plain documents.
+                ? "Apps act on Enter before lambexpand can type: a chat sends the message, a dialog closes, a form moves on."
+                : "Apps act on Tab before lambexpand can type: Tab moves to the next field of a form."}{" "}
+              With this on, a snippet can be typed into whatever has the focus afterwards, and lambexpand deletes characters there
+              first. Turn it on only if you use lambexpand in plain documents.
           </p>
         </Dialog>
       )}

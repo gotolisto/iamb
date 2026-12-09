@@ -1004,7 +1004,7 @@
 .library-root .radio input,
 .library-root .check input {
   margin-top: var(--space-0-5);
-  accent-color: var(--color-accent-solid);
+  accent-color: var(--color-control-checked);
 }
 
 .library-root .switch {
@@ -1039,13 +1039,13 @@
 }
 
 .library-root .switch.on .switch-track {
-  background: var(--color-accent-solid);
-  border-color: var(--color-accent-solid);
+  background: var(--color-control-checked);
+  border-color: var(--color-control-checked);
 }
 
 .library-root .switch.on .switch-thumb {
   transform: translateX(14px);
-  background: var(--color-text-on-accent);
+  background: var(--color-bg-surface);
 }
 
 /* ---- Tags in the editor ------------------------------------------------------------------ */

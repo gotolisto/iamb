@@ -719,7 +719,7 @@ fn the_tray_menu_taking_the_foreground_does_not_change_where_a_pick_types() {
     let session = host.panel.wait_shown(0);
     assert!(
         !host.palette.current().expect("open").own_window,
-        "the palette is for the editor, not for Iamb's own window"
+        "the palette is for the editor, not for lambexpand's own window"
     );
     host.palette
         .pick(session, Pick::Insert(id(2)))

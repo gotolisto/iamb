@@ -25,7 +25,7 @@ export function AboutSection({ env }: Partial<SectionProps> = {}) {
 
   const openFolder = () => {
     setProblem(null);
-    api?.openLogFolder().catch(() => setProblem(`Iamb could not open the folder. It is ${about?.logFolder ?? "in Iamb’s data folder"}.`));
+    api?.openLogFolder().catch(() => setProblem(`lambexpand could not open the folder. It is ${about?.logFolder ?? "in lambexpand’s data folder"}.`));
   };
 
   return (
@@ -34,7 +34,7 @@ export function AboutSection({ env }: Partial<SectionProps> = {}) {
         {about && (
           <div>
             <dt>Version</dt>
-            <dd>Iamb {about.version}</dd>
+            <dd>lambexpand {about.version}</dd>
           </div>
         )}
         <div>
