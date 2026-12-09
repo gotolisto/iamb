@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the helper app "Iamb Service.app" that the macOS bundle carries at
-# Iamb.app/Contents/Library/LoginItems/ (ADR-0021, docs/release.md), into ../out/.
+# Builds the helper app "lambexpand Service.app" that the macOS bundle carries at
+# lambexpand.app/Contents/Library/LoginItems/ (ADR-0021, docs/release.md), into ../out/.
 #
 #   build-helper.sh <version>
 #
@@ -19,7 +19,7 @@ version="${1:?usage: build-helper.sh <version>}"
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../../.." && pwd)"
 out="$here/../out"
-app="$out/Iamb Service.app"
+app="$out/lambexpand Service.app"
 
 # The same floor as the main app (`minimumSystemVersion` in ../tauri.macos.json): the
 # login-item API the main app registers the helper with needs macOS 13.

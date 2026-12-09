@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Entitlements of the helper app "Iamb Service.app" (iamb-service: supervisor and worker),
+  Entitlements of the helper app "lambexpand Service.app" (iamb-service: supervisor and worker),
   signed with the hardened runtime.
 
   Deliberately empty. The helper observes keys with an event tap and posts synthetic keys;

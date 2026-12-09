@@ -1,6 +1,6 @@
 //! `iamb-service`: the supervisor (`--supervise`) or the worker (`--worker`, the default).
 //!
-//! On macOS the installed supervisor is a login-item helper app inside `Iamb.app` (ADR-0021),
+//! On macOS the installed supervisor is a login-item helper app inside `lambexpand.app` (ADR-0021),
 //! which the system starts without arguments; there, with neither `--supervise` nor `--worker`
 //! given, the default is `--supervise` (`iamb_service::paths::is_login_item_helper`). The
 //! `-psn_…` argument older systems pass to apps they launch is ignored.
@@ -30,7 +30,7 @@
 //! choosing (the 2026-11 beta review's finding 1, and its re-verification: allowing it with
 //! `--platform mock` left the hole open, since a release build parsed `mock` too). On macOS the
 //! installed helper does not start the UI host as its child at all: it has the system open
-//! `Iamb.app` (`ui_host_plan`).
+//! `lambexpand.app` (`ui_host_plan`).
 //!
 //! A release build of the macOS helper runs for the account's default data root only
 //! (`iamb_service::paths::choose_data_root`): it is built from the home directory the user
@@ -336,7 +336,7 @@ enum UiHostPlan {
     None(&'static str),
     /// Started as a child: `--ui-host`, and the installed UI host on Windows and Linux.
     Child(PathBuf),
-    /// `Iamb.app` opened through the system (macOS): the helper never starts it as its child.
+    /// `lambexpand.app` opened through the system (macOS): the helper never starts it as its child.
     Open(PathBuf),
 }
 
@@ -631,7 +631,7 @@ fn worker_exit_handle(worker: &Worker) -> impl Fn() + Send + 'static {
 mod tests {
     use super::*;
 
-    const HELPER: &str = "/Applications/Iamb.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service";
+    const HELPER: &str = "/Applications/lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service";
 
     fn parsed(args: &[&str]) -> Result<Option<Args>, String> {
         parse(args.iter().map(OsString::from))
@@ -729,9 +729,9 @@ mod tests {
     fn a_checked_app_is_opened_through_the_system_and_its_end_read_from_the_marker() {
         let dir = tempfile::TempDir::new().expect("temp dir");
         let root = iamb_service::paths::canonical_absolute(dir.path()).expect("canonical");
-        let app = root.join("Iamb.app");
-        let helper =
-            app.join("Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service");
+        let app = root.join("lambexpand.app");
+        let helper = app
+            .join("Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service");
         std::fs::create_dir_all(helper.parent().expect("parent")).expect("helper dir");
         std::fs::write(&helper, b"").expect("helper");
         std::fs::create_dir_all(app.join("Contents/MacOS")).expect("dir");

@@ -23,7 +23,7 @@
 
 use iamb_platform::AppIdentity;
 
-/// The bundle identifier of `Iamb.app`. The helper inside it is `org.iamb.Iamb.Service`
+/// The bundle identifier of `lambexpand.app`. The helper inside it is `org.iamb.Iamb.Service`
 /// (`login_item::HELPER_BUNDLE_ID`); a macOS test checks that it counts as Iamb's own.
 pub(crate) const APP_BUNDLE_ID: &str = "org.iamb.Iamb";
 

@@ -7,7 +7,7 @@
       "hardenedRuntime": true,
       "entitlements": "../release/macos/Iamb.entitlements",
       "files": {
-        "Library/LoginItems/Iamb Service.app": "../release/out/Iamb Service.app"
+        "Library/LoginItems/lambexpand Service.app": "../release/out/lambexpand Service.app"
       }
     }
   }

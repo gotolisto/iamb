@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install smoke test, macOS (docs/release.md, "Install smoke test"): on a clean runner, install
-# the disk image the way a user does (attach, copy Iamb.app to /Applications), check what was
+# the disk image the way a user does (attach, copy lambexpand.app to /Applications), check what was
 # installed, start it, check signatures when the build is signed, uninstall, check it is gone.
 #
 #   macos.sh <path to .dmg> <expected version> <signed: true|false>
@@ -9,8 +9,8 @@ set -euo pipefail
 dmg="${1:?usage: macos.sh <dmg> <version> <signed>}"
 version="${2:?}"
 signed="${3:?}"
-app=/Applications/Iamb.app
-helper="$app/Contents/Library/LoginItems/Iamb Service.app"
+app=/Applications/lambexpand.app
+helper="$app/Contents/Library/LoginItems/lambexpand Service.app"
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 fail() { echo "FAIL: $*" >&2; echo "- FAIL: $*" >> "$summary"; exit 1; }
 ok() { echo "ok: $*"; echo "- ok: $*" >> "$summary"; }
@@ -37,9 +37,9 @@ default_root="$HOME/Library/Application Support/Iamb"
 # Install.
 mount="$(mktemp -d)"
 hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg" > /dev/null
-[ -d "$mount/Iamb.app" ] || fail "the disk image has no Iamb.app"
+[ -d "$mount/lambexpand.app" ] || fail "the disk image has no lambexpand.app"
 [ -L "$mount/Applications" ] || fail "the disk image has no Applications link"
-cp -R "$mount/Iamb.app" /Applications/
+cp -R "$mount/lambexpand.app" /Applications/
 hdiutil detach "$mount" > /dev/null
 ok "installed $(basename "$dmg") into /Applications"
 
@@ -75,11 +75,11 @@ ok "the installed UI host opened its library window (--measure-open 1)"
 # check; finding 11 and its strict review, finding 2). The helper's supervisor is started as the
 # login item starts it, but --supervise --no-ui-host, for the account's default data root; the
 # UI host then connects as it does at login, headless (--check-service). A copy of the UI host
-# outside Iamb.app connects without checking the service (--skip-server-check), so that the
+# outside lambexpand.app connects without checking the service (--skip-server-check), so that the
 # refusal can only be the service's, and the worker's log must record it.
 scratch="$(mktemp -d)"
 worker_log="$default_root/logs/worker.log"
-rejected="rejected a client: the peer is not the installed Iamb binary"
+rejected="rejected a client: the peer is not the installed lambexpand binary"
 show_logs() {
   cat "$scratch/service.err" "$scratch"/*.out 2> /dev/null || true
   tail -n 40 "$default_root"/logs/*.log 2> /dev/null || true
@@ -118,11 +118,11 @@ cp "$app/Contents/MacOS/iamb-desktop" "$scratch/iamb-desktop"
 before="$(rejections)"
 if limited 120 "$scratch/iamb-desktop" --check-service --skip-server-check > "$scratch/copy.out" 2>&1; then
   show_logs
-  fail "a copy of the UI host outside Iamb.app was accepted by the installed service"
+  fail "a copy of the UI host outside lambexpand.app was accepted by the installed service"
 fi
 await_rejection "$before" \
   || { show_logs; fail "the service did not log the copy's rejection (\"$rejected\"): its own check was not what refused it"; }
-ok "the installed service refused a copy of the UI host outside Iamb.app, and logged it"
+ok "the installed service refused a copy of the UI host outside lambexpand.app, and logged it"
 stop_service
 
 # Signatures. The bundle is always sealed (ad hoc when unsigned), so the structural check runs
@@ -169,5 +169,5 @@ rm -rf "$default_root" "$scratch"
 
 # Uninstall: a user drags the app to the Bin; nothing else was installed.
 rm -rf "$app"
-[ ! -e "$app" ] || fail "Iamb.app is still there"
-ok "uninstalled: /Applications/Iamb.app removed"
+[ ! -e "$app" ] || fail "lambexpand.app is still there"
+ok "uninstalled: /Applications/lambexpand.app removed"

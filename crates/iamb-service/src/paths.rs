@@ -198,13 +198,13 @@ pub const UI_HOST_EXE: &str = if cfg!(windows) {
 
 /// The UI host installed with the supervisor whose executable is `exe` (architecture §3.2): in
 /// the macOS helper layout (ADR-0021) the main app's executable,
-/// `Iamb.app/Contents/MacOS/iamb-desktop`; otherwise `iamb-desktop` next to the supervisor (the
+/// `lambexpand.app/Contents/MacOS/iamb-desktop`; otherwise `iamb-desktop` next to the supervisor (the
 /// Windows installer's layout, `/usr/bin` on Linux, `target/` while developing). Whether it exists
 /// is the caller's question.
 #[must_use]
 pub fn ui_host_beside(exe: &Path) -> Option<PathBuf> {
     if is_login_item_helper(exe) {
-        // …/Iamb.app/Contents/Library/LoginItems/<helper>.app/Contents/MacOS/<exe>
+        // …/lambexpand.app/Contents/Library/LoginItems/<helper>.app/Contents/MacOS/<exe>
         let main_contents = exe.ancestors().nth(6)?;
         return Some(main_contents.join("MacOS").join(UI_HOST_EXE));
     }
@@ -239,10 +239,10 @@ pub fn canonical_absolute(path: &Path) -> io::Result<PathBuf> {
     }
 }
 
-/// The bundle identifier of the main app, `Iamb.app` (`apps/desktop/src-tauri/tauri.conf.json`).
+/// The bundle identifier of the main app, `lambexpand.app` (`apps/desktop/src-tauri/tauri.conf.json`).
 pub const MAIN_APP_ID: &str = "org.iamb.Iamb";
 
-/// The main app (`Iamb.app`) that contains the login-item helper whose executable is `exe`
+/// The main app (`lambexpand.app`) that contains the login-item helper whose executable is `exe`
 /// (ADR-0021): `….app` in `….app/Contents/Library/LoginItems/<helper>.app/Contents/MacOS/<exe>`;
 /// `None` outside that layout. `exe` should be [`canonical_exe`], so that the bundle is the one
 /// this executable really lives in, not one a link points from.
@@ -400,10 +400,10 @@ mod tests {
     fn the_ui_host_is_found_where_the_installers_put_it() {
         assert_eq!(
             ui_host_beside(Path::new(
-                "/Applications/Iamb.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service"
+                "/Applications/lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service"
             )),
             Some(PathBuf::from(format!(
-                "/Applications/Iamb.app/Contents/MacOS/{UI_HOST_EXE}"
+                "/Applications/lambexpand.app/Contents/MacOS/{UI_HOST_EXE}"
             )))
         );
         assert_eq!(
@@ -416,15 +416,15 @@ mod tests {
     #[test]
     fn the_installed_helper_is_recognised() {
         assert!(is_login_item_helper(Path::new(
-            "/Applications/Iamb.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service"
+            "/Applications/lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service"
         )));
         // Not inside an outer app.
         assert!(!is_login_item_helper(Path::new(
-            "/tmp/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service"
+            "/tmp/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service"
         )));
         // The main app's own executable, a sidecar next to it, a development build.
         assert!(!is_login_item_helper(Path::new(
-            "/Applications/Iamb.app/Contents/MacOS/iamb-service"
+            "/Applications/lambexpand.app/Contents/MacOS/iamb-service"
         )));
         assert!(!is_login_item_helper(Path::new(
             "/Users/ada/iamb/target/release/iamb-service"
@@ -432,17 +432,16 @@ mod tests {
         assert!(!is_login_item_helper(Path::new("iamb-service")));
         // Windows and Linux installs.
         assert!(!is_login_item_helper(Path::new(
-            r"C:\Users\Ada\AppData\Local\Iamb\iamb-service.exe"
+            r"C:\Users\Ada\AppData\Local\lambexpand\iamb-service.exe"
         )));
         assert!(!is_login_item_helper(Path::new("/usr/bin/iamb-service")));
     }
 
-    const HELPER: &str =
-        "Iamb.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service";
+    const HELPER: &str = "lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service";
 
     /// A main app with the helper inside, as the bundler lays it out, under `dir`.
     fn fake_main_app(dir: &Path, id: &str) -> (PathBuf, PathBuf) {
-        let app = dir.join("Iamb.app");
+        let app = dir.join("lambexpand.app");
         let helper = dir.join(HELPER);
         std::fs::create_dir_all(helper.parent().expect("parent")).expect("helper dir");
         std::fs::write(&helper, b"").expect("helper");
@@ -465,11 +464,11 @@ mod tests {
         let exe = Path::new("/Applications").join(HELPER);
         assert_eq!(
             main_app_of_helper(&exe),
-            Some(PathBuf::from("/Applications/Iamb.app"))
+            Some(PathBuf::from("/Applications/lambexpand.app"))
         );
         assert_eq!(
             main_app_of_helper(Path::new(
-                "/Applications/Iamb.app/Contents/MacOS/iamb-service"
+                "/Applications/lambexpand.app/Contents/MacOS/iamb-service"
             )),
             None
         );
@@ -484,7 +483,7 @@ mod tests {
         assert_eq!(check_main_app(&app, &helper), Ok(()));
         // Not around this helper, or not absolute.
         assert!(check_main_app(&root.join("Other.app"), &helper).is_err());
-        assert!(check_main_app(Path::new("Iamb.app"), Path::new(HELPER)).is_err());
+        assert!(check_main_app(Path::new("lambexpand.app"), Path::new(HELPER)).is_err());
         // Another bundle identifier.
         let other = tempfile::TempDir::new().expect("temp dir");
         let other_root = canonical_absolute(other.path()).expect("canonical");

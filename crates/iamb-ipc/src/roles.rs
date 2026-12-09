@@ -149,17 +149,17 @@ mod tests {
     fn the_three_clients_are_known_by_name_in_any_case_and_with_exe() {
         for (path, role) in [
             (
-                "/Applications/Iamb.app/Contents/MacOS/iamb-desktop",
+                "/Applications/lambexpand.app/Contents/MacOS/iamb-desktop",
                 Role::Ui,
             ),
             (
-                r"C:\Users\Ada\AppData\Local\Programs\Iamb\IAMB-DESKTOP.EXE",
+                r"C:\Users\Ada\AppData\Local\Programs\lambexpand\IAMB-DESKTOP.EXE",
                 Role::Ui,
             ),
             ("/usr/local/bin/iamb", Role::Cli),
-            (r"C:\Program Files\Iamb\iamb.exe", Role::Cli),
+            (r"C:\Program Files\lambexpand\iamb.exe", Role::Cli),
             (
-                "/Applications/Iamb.app/Contents/Helpers/iamb-sync",
+                "/Applications/lambexpand.app/Contents/Helpers/iamb-sync",
                 Role::Sync,
             ),
             ("iamb-sync.exe", Role::Sync),
@@ -192,7 +192,7 @@ mod tests {
                     })
                 );
             }
-            let desktop = peer(Some(r"C:\Iamb\iamb-desktop.exe"));
+            let desktop = peer(Some(r"C:\lambexpand\iamb-desktop.exe"));
             assert_eq!(check_role(Role::Ui, &desktop, policy), Ok(()));
             assert!(check_role(Role::Cli, &desktop, policy).is_err());
             assert!(check_role(Role::Sync, &desktop, policy).is_err());

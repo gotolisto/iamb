@@ -12,7 +12,7 @@
 //! An installation is found from this process's own canonical executable:
 //!
 //! - **macOS**: `<X>.app/Contents/MacOS/iamb-desktop` (the UI host),
-//!   `<X>.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service` (the
+//!   `<X>.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service` (the
 //!   helper) or `iamb-sync` beside it (the sync agent). Those three are its members.
 //! - **Windows**: an executable whose canonical directory is the canonical per-user
 //!   installation directory, `<LocalAppData>\Iamb`, the known folder taken from the system,
@@ -72,14 +72,14 @@ pub const MAC_BUNDLE_IDS: [&str; 3] = [
 ];
 
 /// The helper app's path inside the main app bundle (ADR-0021).
-pub const MAC_HELPER: &str = "Contents/Library/LoginItems/Iamb Service.app";
+pub const MAC_HELPER: &str = "Contents/Library/LoginItems/lambexpand Service.app";
 
 /// The executables an installation holds, by name without `.exe`: what the installer puts there.
 pub const MEMBER_NAMES: [&str; 3] = ["iamb-desktop", "iamb-service", "iamb-sync"];
 
 /// The per-user installation directory under the `LocalAppData` known folder on Windows (the
 /// installer's, `apps/desktop/release/tauri.windows.json`).
-pub const WINDOWS_INSTALL_DIR: &str = "Iamb";
+pub const WINDOWS_INSTALL_DIR: &str = "lambexpand";
 
 /// `errSecCSUnsigned`: the code has no signature at all.
 pub const MAC_ERR_UNSIGNED: i32 = -67062;
@@ -446,7 +446,7 @@ pub const fn created_before(created: u64, connected: u64) -> bool {
 mod tests {
     use super::*;
 
-    const APP: &str = "/Applications/Iamb.app";
+    const APP: &str = "/Applications/lambexpand.app";
 
     fn helper_exe(app: &str) -> PathBuf {
         Path::new(app)
@@ -458,14 +458,14 @@ mod tests {
     fn the_macos_installation_is_found_from_the_ui_host_or_the_helper() {
         let from_helper = macos_members(&helper_exe(APP)).expect("the helper is installed");
         let from_ui = macos_members(Path::new(
-            "/Applications/Iamb.app/Contents/MacOS/iamb-desktop",
+            "/Applications/lambexpand.app/Contents/MacOS/iamb-desktop",
         ))
         .expect("the UI host is installed");
         assert_eq!(from_helper, from_ui);
         assert_eq!(
             from_ui[0],
             Member {
-                exe: PathBuf::from("/Applications/Iamb.app/Contents/MacOS/iamb-desktop"),
+                exe: PathBuf::from("/Applications/lambexpand.app/Contents/MacOS/iamb-desktop"),
                 bundle: Some(PathBuf::from(APP)),
             }
         );
@@ -481,17 +481,17 @@ mod tests {
         assert_eq!(macos_members(&agent).as_ref(), Some(&from_ui));
         assert!(
             macos_members(Path::new(
-                "/Users/ada/Applications/Iamb 2.app/Contents/MacOS/iamb-desktop"
+                "/Users/ada/Applications/lambexpand 2.app/Contents/MacOS/iamb-desktop"
             ))
             .is_some()
         );
         for own in [
             "/Users/ada/iamb/target/release/iamb-service",
             "/usr/local/bin/iamb-desktop",
-            "/Applications/Iamb.app/Contents/MacOS/other",
-            "/Applications/Iamb/Contents/MacOS/iamb-desktop",
-            "/Applications/Iamb.app/Contents/Library/LoginItems/Other.app/Contents/MacOS/iamb-service",
-            "/Applications/Iamb.app/Contents/MacOS/iamb-service",
+            "/Applications/lambexpand.app/Contents/MacOS/other",
+            "/Applications/lambexpand/Contents/MacOS/iamb-desktop",
+            "/Applications/lambexpand.app/Contents/Library/LoginItems/Other.app/Contents/MacOS/iamb-service",
+            "/Applications/lambexpand.app/Contents/MacOS/iamb-service",
         ] {
             assert_eq!(macos_members(Path::new(own)), None, "{own}");
         }
@@ -499,25 +499,25 @@ mod tests {
 
     #[test]
     fn the_windows_installation_is_the_canonical_per_user_directory() {
-        let dir = Path::new(r"\\?\C:\Users\Ada\AppData\Local\Iamb");
+        let dir = Path::new(r"\\?\C:\Users\Ada\AppData\Local\lambexpand");
         let members = windows_members(
-            Path::new(r"\\?\C:\Users\Ada\AppData\Local\Iamb\iamb-service.exe"),
+            Path::new(r"\\?\C:\Users\Ada\AppData\Local\lambexpand\iamb-service.exe"),
             Some(dir),
         )
         .expect("installed");
         assert_eq!(members.len(), 3);
         assert_eq!(
             windows_key(&members[0].exe),
-            r"c:\users\ada\appdata\local\iamb\iamb-desktop.exe"
+            r"c:\users\ada\appdata\local\lambexpand\iamb-desktop.exe"
         );
         assert_eq!(
             windows_key(&members[2].exe),
-            r"c:\users\ada\appdata\local\iamb\iamb-sync.exe"
+            r"c:\users\ada\appdata\local\lambexpand\iamb-sync.exe"
         );
         // The sync agent finds its installation too (it serves the account endpoint).
         assert_eq!(
             windows_members(
-                Path::new(r"\\?\C:\Users\Ada\AppData\Local\Iamb\iamb-sync.exe"),
+                Path::new(r"\\?\C:\Users\Ada\AppData\Local\lambexpand\iamb-sync.exe"),
                 Some(dir),
             ),
             Some(members.clone())
@@ -525,23 +525,23 @@ mod tests {
         // Canonical against canonical: any ASCII case, either separator, a trailing one.
         assert!(
             windows_members(
-                Path::new("C:/users/ada/appdata/local/IAMB/IAMB-DESKTOP.EXE"),
-                Some(Path::new(r"C:\Users\Ada\AppData\Local\Iamb\"))
+                Path::new("C:/users/ada/appdata/local/LAMBEXPAND/IAMB-DESKTOP.EXE"),
+                Some(Path::new(r"C:\Users\Ada\AppData\Local\lambexpand\"))
             )
             .is_some()
         );
         for own in [
-            r"C:\Program Files\Iamb\iamb-service.exe",
+            r"C:\Program Files\lambexpand\iamb-service.exe",
             r"C:\Users\Ada\Downloads\iamb-service.exe",
-            r"C:\Users\Ada\AppData\Local\Iamb\sub\iamb-service.exe",
-            r"C:\Users\Ada\AppData\Local\Iamb\other.exe",
-            r"C:\Users\Ada\AppData\Local\Iamb\iamb.exe",
+            r"C:\Users\Ada\AppData\Local\lambexpand\sub\iamb-service.exe",
+            r"C:\Users\Ada\AppData\Local\lambexpand\other.exe",
+            r"C:\Users\Ada\AppData\Local\lambexpand\iamb.exe",
         ] {
             assert_eq!(windows_members(Path::new(own), Some(dir)), None, "{own}");
         }
         assert_eq!(
             windows_members(
-                Path::new(r"C:\Users\Ada\AppData\Local\Iamb\iamb-service.exe"),
+                Path::new(r"C:\Users\Ada\AppData\Local\lambexpand\iamb-service.exe"),
                 None
             ),
             None
@@ -555,14 +555,14 @@ mod tests {
     #[test]
     fn a_peer_is_a_member_only_at_a_members_canonical_path() {
         let members = macos_members(&helper_exe(APP)).expect("installed");
-        let ui = Path::new("/Applications/Iamb.app/Contents/MacOS/iamb-desktop");
+        let ui = Path::new("/Applications/lambexpand.app/Contents/MacOS/iamb-desktop");
         let rules = PathRules::MacOs;
         assert_eq!(member_for(&members, Some(ui), rules), Some(&members[0]));
-        let upper = Path::new("/Applications/IAMB.app/Contents/MacOS/iamb-desktop");
+        let upper = Path::new("/Applications/LAMBEXPAND.app/Contents/MacOS/iamb-desktop");
         assert_eq!(member_for(&members, Some(upper), rules), Some(&members[0]));
-        let copy = Path::new("/tmp/Iamb.app/Contents/MacOS/iamb-desktop");
+        let copy = Path::new("/tmp/lambexpand.app/Contents/MacOS/iamb-desktop");
         assert_eq!(member_for(&members, Some(copy), rules), None);
-        let other = Path::new("/Applications/Iamb.app/Contents/MacOS/Other");
+        let other = Path::new("/Applications/lambexpand.app/Contents/MacOS/Other");
         assert_eq!(member_for(&members, Some(other), rules), None);
         assert_eq!(member_for(&members, None, rules), None);
         assert_eq!(
@@ -574,14 +574,14 @@ mod tests {
             Some(&members[1])
         );
         assert_eq!(
-            member_for_code_path(&members, Path::new("/tmp/Iamb.app")),
+            member_for_code_path(&members, Path::new("/tmp/lambexpand.app")),
             None
         );
 
-        let dir = Path::new(r"C:\Users\Ada\AppData\Local\Iamb");
+        let dir = Path::new(r"C:\Users\Ada\AppData\Local\lambexpand");
         let win = windows_members(&Path::new(dir).join("iamb-service.exe"), Some(dir))
             .expect("installed");
-        let canonical = Path::new(r"\\?\C:\Users\Ada\AppData\Local\Iamb\IAMB-DESKTOP.EXE");
+        let canonical = Path::new(r"\\?\C:\Users\Ada\AppData\Local\lambexpand\IAMB-DESKTOP.EXE");
         assert_eq!(
             member_for(&win, Some(canonical), PathRules::Windows),
             Some(&win[0])
@@ -729,15 +729,15 @@ mod tests {
         #[test]
         fn programs_that_do_not_ship_are_no_members() {
             let members = macos_members(Path::new(
-                "/Applications/Iamb.app/Contents/MacOS/iamb-desktop",
+                "/Applications/lambexpand.app/Contents/MacOS/iamb-desktop",
             ))
             .expect("installed");
             // The command-line tool does not ship; the sync agent ships in the helper only.
             for name in ["iamb", "iamb-sync"] {
-                let path = Path::new("/Applications/Iamb.app/Contents/MacOS").join(name);
+                let path = Path::new("/Applications/lambexpand.app/Contents/MacOS").join(name);
                 assert_eq!(member_for_code_path(&members, &path), None, "{name}");
             }
-            let helper = Path::new("/Applications/Iamb.app").join(MAC_HELPER);
+            let helper = Path::new("/Applications/lambexpand.app").join(MAC_HELPER);
             assert_eq!(
                 member_for_code_path(&members, &helper.join("Contents/MacOS/iamb")),
                 None
@@ -754,25 +754,30 @@ mod tests {
         fn only_ascii_letters_are_folded() {
             // U+212A KELVIN SIGN lower-cases to `k` in Unicode; NTFS and APFS tell them apart.
             assert_ne!(
-                windows_key(Path::new("C:\\Users\\Mi\u{212A}e\\AppData\\Local\\Iamb")),
-                windows_key(Path::new(r"C:\Users\Mike\AppData\Local\Iamb"))
+                windows_key(Path::new(
+                    "C:\\Users\\Mi\u{212A}e\\AppData\\Local\\lambexpand"
+                )),
+                windows_key(Path::new(r"C:\Users\Mike\AppData\Local\lambexpand"))
             );
             assert_eq!(
                 windows_key(Path::new(r"C:\USERS\Ada")),
                 windows_key(Path::new(r"c:\users\ada"))
             );
             let members = macos_members(Path::new(
-                "/Users/mike/Applications/Iamb.app/Contents/MacOS/iamb-desktop",
+                "/Users/mike/Applications/lambexpand.app/Contents/MacOS/iamb-desktop",
             ))
             .expect("installed");
             assert_eq!(
-                member_for_code_path(&members, Path::new("/Users/MIKE/Applications/Iamb.app")),
+                member_for_code_path(
+                    &members,
+                    Path::new("/Users/MIKE/Applications/lambexpand.app")
+                ),
                 Some(&members[0])
             );
             assert_eq!(
                 member_for_code_path(
                     &members,
-                    Path::new("/Users/mi\u{212A}e/Applications/Iamb.app")
+                    Path::new("/Users/mi\u{212A}e/Applications/lambexpand.app")
                 ),
                 None
             );
@@ -781,13 +786,13 @@ mod tests {
         #[test]
         fn trailing_and_repeated_separators_do_not_matter() {
             let members = macos_members(Path::new(
-                "/Applications/Iamb.app/Contents/MacOS/iamb-desktop",
+                "/Applications/lambexpand.app/Contents/MacOS/iamb-desktop",
             ))
             .expect("installed");
             for path in [
-                "/Applications/Iamb.app/",
-                "/Applications//Iamb.app",
-                "/Applications/./Iamb.app",
+                "/Applications/lambexpand.app/",
+                "/Applications//lambexpand.app",
+                "/Applications/./lambexpand.app",
             ] {
                 assert_eq!(
                     member_for_code_path(&members, Path::new(path)),
@@ -796,8 +801,8 @@ mod tests {
                 );
             }
             assert_eq!(
-                windows_key(Path::new(r"C:\Users\\Ada\Iamb\\")),
-                windows_key(Path::new(r"C:\Users\Ada\Iamb"))
+                windows_key(Path::new(r"C:\Users\\Ada\lambexpand\\")),
+                windows_key(Path::new(r"C:\Users\Ada\lambexpand"))
             );
         }
     }

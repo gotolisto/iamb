@@ -316,7 +316,7 @@ fn a_hello_with_a_role_the_executable_does_not_hold_is_refused() {
     let sync_agent = os.with_identity(iamb_platform::PeerIdentity {
         pid: 77,
         user: os.identity().user.clone(),
-        executable: Some(r"C:\Users\Ada\AppData\Local\Iamb\iamb-sync.exe".into()),
+        executable: Some(r"C:\Users\Ada\AppData\Local\lambexpand\iamb-sync.exe".into()),
         trusted_binary: false,
     });
     let stream = sync_agent

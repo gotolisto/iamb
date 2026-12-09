@@ -85,7 +85,7 @@ jobs:
           done
           (cd dist && sha256sum -- * > SHA256SUMS)
           {
-            echo "Iamb $VERSION"
+            echo "lambexpand $VERSION"
             echo
             echo "Signing of this build (\`unsigned\` means the system warns on first open; see docs/release.md):"
             echo
@@ -93,4 +93,4 @@ jobs:
             echo
             echo "Checksums are in SHA256SUMS."
           } > notes.md
-          gh release create "$TAG" dist/* --draft --verify-tag --title "Iamb $VERSION" --notes-file notes.md
+          gh release create "$TAG" dist/* --draft --verify-tag --title "lambexpand $VERSION" --notes-file notes.md

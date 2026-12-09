@@ -75,7 +75,7 @@
 //! On macOS the UI host is never the helper's child (the 2026-11 beta review's finding 1): the
 //! helper holds the user's Accessibility and Input Monitoring permissions, and the system judges
 //! a program the helper spawns as the helper. So there the supervisor has the system start
-//! `Iamb.app`, as the UI host has the system start the helper (`/usr/bin/open -g -W -a <app>
+//! `lambexpand.app`, as the UI host has the system start the helper (`/usr/bin/open -g -W -a <app>
 //! --args --data-dir <root>`; `-W` waits for the app's end), and the app is its own responsible
 //! process. `open` does not pass the app's exit status on ([`Program::launcher`]), so there only
 //! the quit marker tells a quit from a crash. `main` checks the app first

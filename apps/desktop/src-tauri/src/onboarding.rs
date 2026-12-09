@@ -409,7 +409,7 @@ pub enum Launch {
     /// Runs the executable, `iamb-service --supervise --no-ui-host --data-dir …` (Windows, Linux, and
     /// development builds on macOS).
     Direct(PathBuf),
-    /// Opens the helper app inside `Iamb.app` through the system (`open -g`, macOS), so that it
+    /// Opens the helper app inside `lambexpand.app` through the system (`open -g`, macOS), so that it
     /// runs as itself, as it does at login, and the permissions it was given stay its own
     /// (ADR-0021), rather than as a child of the UI host.
     Open(PathBuf),
@@ -423,7 +423,7 @@ const SERVICE_EXE: &str = if cfg!(windows) {
 };
 
 /// Where the supervisor may be for a UI host running from `ui_exe`, best first: on macOS the
-/// helper app of the installed layout (`Iamb.app/Contents/Library/LoginItems/Iamb Service.app`,
+/// helper app of the installed layout (`lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app`,
 /// ADR-0021), then, everywhere, `iamb-service` next to the UI host (the Windows installer's
 /// layout, `/usr/bin` on Linux, and `target/` while developing).
 #[must_use]
@@ -437,7 +437,7 @@ pub fn launch_candidates(ui_exe: &Path, macos: bool) -> Vec<Launch> {
         && let Some(contents) = dir.parent()
     {
         out.push(Launch::Open(
-            contents.join("Library/LoginItems/Iamb Service.app"),
+            contents.join("Library/LoginItems/lambexpand Service.app"),
         ));
     }
     out.push(Launch::Direct(dir.join(SERVICE_EXE)));
@@ -747,15 +747,15 @@ mod tests {
 
     #[test]
     fn the_supervisor_is_looked_for_where_the_installers_put_it() {
-        let mac = Path::new("/Applications/Iamb.app/Contents/MacOS/iamb-desktop");
+        let mac = Path::new("/Applications/lambexpand.app/Contents/MacOS/iamb-desktop");
         assert_eq!(
             launch_candidates(mac, true),
             [
                 Launch::Open(PathBuf::from(
-                    "/Applications/Iamb.app/Contents/Library/LoginItems/Iamb Service.app"
+                    "/Applications/lambexpand.app/Contents/Library/LoginItems/lambexpand Service.app"
                 )),
                 Launch::Direct(PathBuf::from(format!(
-                    "/Applications/Iamb.app/Contents/MacOS/{SERVICE_EXE}"
+                    "/Applications/lambexpand.app/Contents/MacOS/{SERVICE_EXE}"
                 ))),
             ]
         );
@@ -779,13 +779,14 @@ mod tests {
             args,
             ["--supervise", "--no-ui-host", "--data-dir", "/data/iamb"]
         );
-        let (program, args) = launch_command(&Launch::Open("/A/Iamb Service.app".into()), root);
+        let (program, args) =
+            launch_command(&Launch::Open("/A/lambexpand Service.app".into()), root);
         assert_eq!(program, Path::new("/usr/bin/open"));
         assert_eq!(
             args,
             [
                 "-g",
-                "/A/Iamb Service.app",
+                "/A/lambexpand Service.app",
                 "--args",
                 "--supervise",
                 "--no-ui-host",

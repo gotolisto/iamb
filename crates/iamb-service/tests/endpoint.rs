@@ -112,8 +112,11 @@ fn a_client_may_take_only_the_role_of_its_executable() {
     };
     // The sync agent, taken over, says it is the UI host.
     for role in [Role::Ui, Role::Cli] {
-        let refused = connect("/Applications/Iamb.app/Contents/Helpers/iamb-sync", role)
-            .expect_err("refused");
+        let refused = connect(
+            "/Applications/lambexpand.app/Contents/Helpers/iamb-sync",
+            role,
+        )
+        .expect_err("refused");
         assert_eq!(
             refused.remote_code(),
             Some(ErrorCode::NotPermitted),
@@ -121,26 +124,26 @@ fn a_client_may_take_only_the_role_of_its_executable() {
         );
     }
     let sync = connect(
-        "/Applications/Iamb.app/Contents/Helpers/iamb-sync",
+        "/Applications/lambexpand.app/Contents/Helpers/iamb-sync",
         Role::Sync,
     )
     .expect("the sync agent as sync");
     assert_eq!(sync.role(), Role::Sync);
     // The UI host and the command-line tool, by their names on Windows.
     connect(
-        r"C:\Users\Ada\AppData\Local\Iamb\iamb-desktop.exe",
+        r"C:\Users\Ada\AppData\Local\lambexpand\iamb-desktop.exe",
         Role::Ui,
     )
     .expect("ui");
     assert!(
         connect(
-            r"C:\Users\Ada\AppData\Local\Iamb\iamb-desktop.exe",
+            r"C:\Users\Ada\AppData\Local\lambexpand\iamb-desktop.exe",
             Role::Cli
         )
         .is_err()
     );
-    connect(r"C:\Users\Ada\AppData\Local\Iamb\iamb.exe", Role::Cli).expect("cli");
-    assert!(connect(r"C:\Users\Ada\AppData\Local\Iamb\iamb.exe", Role::Ui).is_err());
+    connect(r"C:\Users\Ada\AppData\Local\lambexpand\iamb.exe", Role::Cli).expect("cli");
+    assert!(connect(r"C:\Users\Ada\AppData\Local\lambexpand\iamb.exe", Role::Ui).is_err());
 }
 
 #[test]
@@ -157,7 +160,7 @@ fn release_builds_refuse_a_program_that_is_not_an_iamb_client() {
     assert_eq!(refused.remote_code(), Some(ErrorCode::NotPermitted));
     let stream = as_program(
         &h,
-        "/Applications/Iamb.app/Contents/MacOS/iamb-desktop",
+        "/Applications/lambexpand.app/Contents/MacOS/iamb-desktop",
         true,
     )
     .connect(&h.dirs().service_endpoint(), PeerPolicy::SameUser, T)

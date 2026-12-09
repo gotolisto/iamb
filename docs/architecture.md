@@ -139,7 +139,7 @@ worker. It means "restart the worker" only; a stop, and what updates need, wait 
 (`iamb_service::supervisor`, "Restart requests"; §8).
 
 Packaging ([ADR-0021](decisions/0021-packaging-and-permissions.md)): on macOS the service is a
-signed helper app with a stable bundle identifier inside `Iamb.app`, registered as a login item
+signed helper app with a stable bundle identifier inside `lambexpand.app`, registered as a login item
 through the system's login-item API by the main app, so that Accessibility and Input Monitoring
 grants belong to the helper and survive updates. On Windows the supervisor is registered under the
 per-user Run key. Updates are applied by the UI host, which asks the supervisor to stop the worker,
@@ -148,7 +148,7 @@ replaces the files, and asks it to start again ([ADR-0023](decisions/0023-update
 The UI host is supervised by its end, not by a heartbeat (`iamb_service::supervisor`, "The UI
 host"). On macOS the supervisor never starts it as its own child: the system judges a program the
 helper spawns as the helper, with the helper's keyboard permissions, so the supervisor has the
-system open `Iamb.app` (`/usr/bin/open -g -W -a`), as the UI host has the system open the helper,
+system open `lambexpand.app` (`/usr/bin/open -g -W -a`), as the UI host has the system open the helper,
 after checking that the app is the bundle around the helper (resolved path, no links, Iamb's
 bundle identifier; a signature check follows with signed builds). `open` does not pass the app's
 exit status on, so the UI host leaves `run/desktop.quit` when it ends on purpose (its "Quit", and
@@ -584,7 +584,7 @@ One transport and framing for both endpoints ([ADR-0006](decisions/0006-ipc.md))
   `iamb_platform::installation`; the 2.8 review's finding 11, and its strict review,
   `docs/reviews/finding-11-security-review.md`). An installation is found from the process's own
   canonical executable: on macOS `<X>.app/Contents/MacOS/iamb-desktop` or
-  `<X>.app/Contents/Library/LoginItems/Iamb Service.app/Contents/MacOS/iamb-service`, on Windows
+  `<X>.app/Contents/Library/LoginItems/lambexpand Service.app/Contents/MacOS/iamb-service`, on Windows
   an Iamb executable whose canonical directory is the canonical per-user installation directory
   (the `LocalAppData` known folder from `SHGetKnownFolderPath`, not `%LOCALAPPDATA%`, and `Iamb`
   under it, with junctions, 8.3 names and redirection resolved). Its members are what the
