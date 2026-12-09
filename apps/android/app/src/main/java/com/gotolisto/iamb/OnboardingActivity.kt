@@ -160,6 +160,7 @@ internal class OnboardingActivity : Screen() {
     // ---- 2. turn it on ----
 
     private fun turnOn() {
+        markDisclosureSeen(this)
         val setup = Setup.read(this)
         val content = column()
 
@@ -369,6 +370,18 @@ internal class OnboardingActivity : Screen() {
 
         /** Whether the welcome pages have been shown on this phone. */
         fun welcomed(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(WELCOMED, false)
+
+        private const val DISCLOSURE_SEEN = "disclosure_seen"
+
+        /**
+         * Whether this page's account of what the service reads (ADR-0035 rule 8) has been shown on this phone. Only
+         * then may the app send the person straight to Android's Accessibility settings.
+         */
+        fun disclosureSeen(context: Context) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(DISCLOSURE_SEEN, false)
+
+        private fun markDisclosureSeen(context: Context) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(DISCLOSURE_SEEN, true).apply()
 
         private fun markWelcomed(context: Context) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(WELCOMED, true).apply()

@@ -27,6 +27,7 @@ internal class MainActivity : Screen() {
 
     private lateinit var status: FlowLayout
     private lateinit var limitNote: LinearLayout
+    private lateinit var offNote: LinearLayout
     private var limit: UInt? = null
     private lateinit var search: android.widget.EditText
     private lateinit var chips: FlowLayout
@@ -49,6 +50,9 @@ internal class MainActivity : Screen() {
 
         status = FlowLayout(this, dp(8f))
         content.addView(status, ui.matchWidth(top = 10f))
+
+        offNote = column()
+        content.addView(offNote, ui.matchWidth(top = 12f))
 
         limitNote = column()
         content.addView(limitNote, ui.matchWidth(top = 12f))
@@ -123,6 +127,7 @@ internal class MainActivity : Screen() {
             else startActivity(Intent(this, OnboardingActivity::class.java).putExtra(OnboardingActivity.PAGE, OnboardingActivity.TURN_ON))
         }
         status.addView(pill)
+        showOffNote(setup)
         if (Plan.current(this) == Wool.LAMBSWOOL) {
             val on = Library.snippets?.count { it.enabled } ?: 0
             val plan = ui.pill("${minOf(on, Plan.FREE_ON)} of ${Plan.FREE_ON} on · Lambswool", Ui.Tone.NEUTRAL)
@@ -131,6 +136,28 @@ internal class MainActivity : Screen() {
             plan.setOnClickListener { Plan.open(this) }
             status.addView(plan)
         }
+    }
+
+    /**
+     * When expansion is off: a card whose button goes straight to Android's Accessibility settings. Android switches the
+     * service off at times (when it stops the app, for one), and the person has to switch it on again by hand. Only
+     * after the turn-on page has shown what the service reads (ADR-0035 rule 8); before that the pill opens that page.
+     */
+    private fun showOffNote(setup: Setup) {
+        offNote.removeAllViews()
+        if (setup.working || !OnboardingActivity.disclosureSeen(this)) {
+            offNote.visibility = View.GONE
+            return
+        }
+        offNote.visibility = View.VISIBLE
+        val card = ui.card(16f).apply { background = ui.shape(Palette.BUTTER, 18f) }
+        card.addView(ui.text("Snippets are not expanding", 16f, 800))
+        card.addView(ui.text(
+            "$APP_NAME is switched off in Accessibility. Android does this at times, for example when it puts the app to sleep. Switch it on again to keep expanding.",
+            14f, color = Palette.BODY,
+        ), ui.matchWidth(top = 6f))
+        card.addView(ui.primary("Turn on") { openAccessibilitySettings() }, ui.matchWidth(top = 12f).apply { height = dp(48f) })
+        offNote.addView(card, ui.matchWidth())
     }
 
     /** On Lambswool with more than 10 snippets on: how many are paused, and the way out. */
