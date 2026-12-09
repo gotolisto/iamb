@@ -20,3 +20,5 @@ iamb-core = { path = "../iamb-core" }
 [dev-dependencies]
 # Reads the manifests in `tests/lints.rs` (the OS crates must mirror the workspace lints).
 toml = "1.2.1"
+# Temporary folders for the data-root move's tests (`src/data_root.rs`).
+tempfile = "3.27.0"

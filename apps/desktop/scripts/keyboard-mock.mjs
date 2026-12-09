@@ -184,7 +184,7 @@ export const mock = (config) => {
         case "settings_login_item":
           return "enabled";
         case "settings_about":
-          return { version: "0.1.0", logFolder: "/home/test/.local/share/iamb/logs" };
+          return { version: "0.1.0", logFolder: "/home/test/.local/share/lambexpand/logs" };
         case "settings_open_log_folder":
           state.opened += 1;
           return null;

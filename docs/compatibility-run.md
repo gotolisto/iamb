@@ -159,7 +159,7 @@ PowerShell:
 For 60 seconds (1 to 600) it writes, for each focus change, the application in front, the window
 classes, what UI Automation answered (kind, `IsPassword`, focus, framework, process, how long the
 call took, whether the answer came late) and the verdict. No text, no window title, nothing typed.
-The lines go to the console and to `%APPDATA%\Iamb\logs\focus-diagnosis-<unix ms>.txt`; the path
+The lines go to the console and to `%APPDATA%\lambexpand\logs\focus-diagnosis-<unix ms>.txt`; the path
 is printed at the start on standard output and standard error. The last five such files are kept,
 each stops at 2 MB, and the first line of each says that it names the applications that were in
 front and when (`crates/iamb-service/src/diagnosis.rs`). Without `| Out-Host` nothing shows,

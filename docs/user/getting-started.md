@@ -21,7 +21,7 @@ your password. On an unsigned build, you also have to grant the permissions belo
 install a new version.
 
 To uninstall, move **lambexpand** to the Bin. Your library stays in
-`~/Library/Application Support/Iamb/`.
+`~/Library/Application Support/lambexpand/`.
 
 <!-- TODO: say which release is signed once the signing secrets exist (docs/release.md). Until then every build is unsigned. -->
 
@@ -35,7 +35,7 @@ lambexpand needs Windows 10 or 11 (64-bit).
 An unsigned installer shows **Windows protected your PC**. Choose **More info**, then **Run anyway**.
 lambexpand installs to `%LOCALAPPDATA%\lambexpand` and adds a Start menu entry.
 
-To uninstall, use Settings, then Apps. Your library in `%APPDATA%\Iamb\` stays unless you tick
+To uninstall, use Settings, then Apps. Your library in `%APPDATA%\lambexpand\` stays unless you tick
 **Delete the application data**.
 
 ### Linux

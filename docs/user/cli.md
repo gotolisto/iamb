@@ -19,8 +19,8 @@ is not, the tool opens the library file itself. If the service is starting up, t
 
 ### Where the library is
 
-By default, the tool uses your library folder for each system: `~/Library/Application Support/Iamb`
-on macOS, `%APPDATA%\Iamb` on Windows, and `$XDG_DATA_HOME/iamb` (else `~/.local/share/iamb`) on
+By default, the tool uses your library folder for each system: `~/Library/Application Support/lambexpand`
+on macOS, `%APPDATA%\lambexpand` on Windows, and `$XDG_DATA_HOME/lambexpand` (else `~/.local/share/lambexpand`) on
 Linux. To use another folder, pass
 `--data-dir`, or set the `IAMB_DATA_DIR` environment variable. The flag wins over the variable.
 

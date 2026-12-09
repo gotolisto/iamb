@@ -6,7 +6,7 @@
 //! use iamb_platform::{EndpointKind, EndpointName, PeerPolicy};
 //!
 //! let endpoint = native_endpoint();
-//! let name = EndpointName::new(EndpointKind::Service, "/home/ada/.local/share/iamb/run");
+//! let name = EndpointName::new(EndpointKind::Service, "/home/ada/.local/share/lambexpand/run");
 //! let mut client = Client::connect(
 //!     endpoint.as_ref(), &name, PeerPolicy::for_build(), Role::Cli, "0.0.0", Duration::from_secs(1),
 //! )?;

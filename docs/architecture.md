@@ -172,7 +172,7 @@ its shortcut rather than by the supervisor at login) starts the supervisor itsel
 
 | Item | macOS | Windows |
 | --- | --- | --- |
-| Data root | `~/Library/Application Support/Iamb/` | `%APPDATA%\Iamb\` |
+| Data root | `~/Library/Application Support/lambexpand/` | `%APPDATA%\lambexpand\` |
 | Library | `library.db` (SQLite, WAL mode) | same |
 | Attachments | `attachments/<profile id>/<sha256>` | same |
 | Logs | `logs/<process>.log` (rotated, 5 × 1 MB) | same |
@@ -181,8 +181,16 @@ its shortcut rather than by the supervisor at login) starts the supervisor itsel
 | Endpoints | `run/service.sock`, `run/sync.sock` | `\\.\pipe\iamb-service-<user SID>-<secret>`, `\\.\pipe\iamb-sync-<user SID>-<secret>`; each secret (128 random bits, new for every bind) in `run/service.pipe`, `run/sync.pipe`; `run/service.pipe.lock`, `run/sync.pipe.lock` |
 | Pause | `run/paused` while Iamb is paused, so that a worker started afresh (a crash, a restart, a logout, a restart of the machine) starts paused, and says so (`ServiceStatus.paused_kept`: "Iamb is still paused"). Only a regular file counts, looked at without following a link; anything else there means not paused and is removed (a directory that is not empty is moved aside to `run/paused.aside-<n>`, so the pause can still be kept) (`iamb_service::worker::engine`, "Pause across a restart") | same |
 
-On Linux (development and the command-line tool only) the data root is `$XDG_DATA_HOME/iamb/`.
+On Linux (development and the command-line tool only) the data root is `$XDG_DATA_HOME/lambexpand/`.
 Setting `IAMB_DATA_DIR` overrides the data root on every OS; tests always set it.
+
+Before the app was called lambexpand the default root was `Iamb` (`iamb` on Linux) in the same
+place. When a process resolves the default root (not `IAMB_DATA_DIR` or `--data-dir`) and only
+the old folder exists, it renames the old folder to the new name first, in one atomic step, so
+the library, logs and settings move together with their permissions. When the rename fails (on
+Windows, a file inside still open) it uses the old folder this time and tries again at the next
+start; when both exist the new one wins and the old one is left alone
+(`iamb_platform::data_root`, used by the service, the UI host and the command-line tool).
 
 The data root is the user's alone wherever it is: the service creates it, or tightens an existing
 one, before anything else (mode `0700` on macOS and Linux; on Windows a protected DACL with one

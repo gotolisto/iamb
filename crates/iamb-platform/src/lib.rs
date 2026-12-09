@@ -43,6 +43,7 @@
 //!   behave alike.
 
 pub mod clipboard;
+pub mod data_root;
 pub mod endpoint;
 pub mod error;
 pub mod focus;

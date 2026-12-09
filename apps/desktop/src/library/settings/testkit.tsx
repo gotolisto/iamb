@@ -90,7 +90,7 @@ export function createFakeSettings(
     },
     about: async () => {
       calls.push("about");
-      return { version: "0.1.0", logFolder: "/Users/test/Library/Application Support/Iamb/logs" };
+      return { version: "0.1.0", logFolder: "/Users/test/Library/Application Support/lambexpand/logs" };
     },
     openLogFolder: async () => {
       calls.push("openLogFolder");

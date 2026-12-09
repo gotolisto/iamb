@@ -31,7 +31,7 @@ echo "### Install smoke test: macOS" >> "$summary"
 # The installed helper serves the account's default data root only. The test starts it there,
 # so it must not find a library there, and it removes only what it created (the strict review
 # of finding 11, finding 3).
-default_root="$HOME/Library/Application Support/Iamb"
+default_root="$HOME/Library/Application Support/lambexpand"
 [ ! -e "$default_root" ] || fail "$default_root exists before the test: not a clean machine, and the test must not touch a real library"
 
 # Install.

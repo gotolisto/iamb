@@ -82,7 +82,7 @@ Settings, Rules, Rulesets, a tag ruleset for `v*` that only the owner can bypass
 | Signed and notarized | The usual first-launch question for any app downloaded from the internet ("'Iamb' is an app downloaded from the Internet. Are you sure you want to open it?"), naming the developer. There is no malware warning. Then onboarding asks for Accessibility and Input Monitoring for "lambexpand Service". These grants survive updates because the signing identity stays the same (ADR-0021) |
 
 Installing means dragging `lambexpand.app` to Applications. Uninstalling means moving it to the Bin.
-macOS then removes the login item. The data in `~/Library/Application Support/Iamb/` stays.
+macOS then removes the login item. The data in `~/Library/Application Support/lambexpand/` stays.
 
 ### Windows
 
@@ -93,7 +93,7 @@ macOS then removes the login item. The data in `~/Library/Application Support/Ia
 
 Neither build shows an administrator (UAC) prompt, because the installer is per user. It
 installs to `%LOCALAPPDATA%\lambexpand` and adds a Start menu entry and an entry in Settings, Apps.
-Uninstalling from there removes the files and the login item. The data in `%APPDATA%\Iamb\`
+Uninstalling from there removes the files and the login item. The data in `%APPDATA%\lambexpand\`
 stays unless the user ticks "Delete the application data".
 
 The KPI of task 5.1 ("0 security warnings") can be met on macOS once the build is signed and
