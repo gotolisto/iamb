@@ -22,7 +22,7 @@ leaving the app they are typing in. They asked for it on the Windows desktop app
 - macOS and Android. Android already has a text-menu entry (`TextMenuActivity`, `PROCESS_TEXT`);
   an "Add snippet" entry there is a separate, small request.
 - A row *inside* the app's own menu (see Approaches).
-- Choosing a folder, tags or rich content in the new window (a link opens the full editor).
+- Tags or rich content in the new window (a link opens the full editor).
 
 ## Anti-goals (a failure even if it works)
 
@@ -75,19 +75,32 @@ How the spike did it, to be kept unless the builder finds better:
 
 - **When the chip shows:** the selection, trimmed, is one word of 1 to 64 characters with no whitespace
   or control characters. Otherwise no chip.
-- **Where it is skipped:** secure fields, excluded apps, lambexpand's own windows, and when the
-  setting is off.
+- **Privacy gate (a hard order):** the service's focus verdict (secure field, excluded app, lambexpand's
+  own window) is read first, from the focus thread's cached state, so it adds no latency. Only when it
+  says "ordinary field" is any text read. On "unknown" or any block, nothing is read, no chip shows, and
+  the copy fallback is not used. The same gate guards the hotkey. Also skipped when the setting is off.
+- **Click path:** the mouse hook hit-tests the chip's rectangle and fires the action; the chip window is
+  only drawn and never takes focus. If the chip's own window also receives the click, the action fires
+  once. The first task on Windows is to confirm in the spike log or a re-run which one happens in the
+  apps below, because that decides whether the hook alone is enough.
+- **Which apps must work:** Notepad (Windows 11), Edge and Chrome, Word. Others are best effort and
+  listed as limits. **Speed:** the chip should be visible within 400 ms of the right-click. The
+  selection read has a 200 ms timeout (a hung app must never delay the right-click); on timeout there
+  is no chip.
 - **Setting:** "Show 'Add snippet' on right-click", on by default (the feature is useless otherwise).
 - **New snippet window:** a compact panel in the upper third of the display like the palette and form
   panels, built on the same panel mechanism: Abbreviation (prefilled), Content (focused, multi-line),
   Save, Cancel, "Open in library" link. Ctrl+Enter saves, Enter in Abbreviation moves to Content, Esc
   cancels. After saving, a notice says it is saved.
-- **Word is already an abbreviation:** the window opens that snippet for editing instead of making a
-  duplicate. Abbreviations that differ only by case follow ADR-0033.
+- **Word is already an abbreviation:** no second edit path. The existing library editor opens on that
+  snippet (it already protects rich content and templates). The match uses the same fold key and case
+  rules as the store (ADR-0033), via `CheckAbbreviation`.
 - **Invalid or taken abbreviation:** the window opens anyway with the reason shown beside the field.
-- **Hotkey and tray:** a new setting beside `palette_hotkey`, and a tray entry "New snippet from
-  selection". Selection by UI Automation, then, if the app exposes none, by a copy with the clipboard
-  restored (the existing paste code). If there is still no text, the window opens empty.
+- **Hotkey:** a new setting beside `palette_hotkey`. It reads the selection by UI Automation, then, if
+  the app exposes none, by a copy with the clipboard restored (the existing paste code). If there is
+  still no text, the window opens empty.
+- **Tray:** clicking the tray moves focus away from the text, so the tray entry "New snippet" opens
+  an **empty** window and captures nothing. Selection capture is the hotkey's job only.
 
 ## Testing
 
@@ -98,6 +111,17 @@ How the spike did it, to be kept unless the builder finds better:
   have (browsers, Word, Notepad on Windows 11).
 - The time from right-click to a visible chip is measured and recorded; the spike's 220 ms wait is a
   starting point, not a target.
+
+## Order of work
+
+The new ADR (selection read, privacy gate, one IPC crossing on click) is task 1. The owner approves
+it before any feature code is written, because it can change the privacy design.
+
+## Open for the owner
+
+Where a new snippet is saved. There is no default or inbox folder today. Label and the folder's
+abbreviation prefix: my call is that the label is the word and the prefix is not applied (the owner
+chose the word as the abbreviation, exactly as selected).
 
 ## Left to the builder
 
